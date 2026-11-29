@@ -1,0 +1,115 @@
+"""Таблицы базы данных. Все цены хранятся в копейках (целые числа)."""
+
+import enum
+from datetime import UTC, datetime
+
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from tracker.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def str_enum(enum_class: type[enum.StrEnum]) -> Enum:
+    """Enum, который хранит в базе значения ('rub'), а не имена ('RUB')."""
+    return Enum(
+        enum_class,
+        native_enum=False,
+        values_callable=lambda members: [m.value for m in members],
+    )
+
+
+class ThresholdType(enum.StrEnum):
+    RUB = "rub"
+    PERCENT = "percent"
+
+
+class SourceMethod(enum.StrEnum):
+    PARSER = "parser"
+    LLM = "llm"
+
+
+class Availability(enum.StrEnum):
+    IN_STOCK = "in_stock"
+    OUT_OF_STOCK = "out_of_stock"
+    PREORDER = "preorder"
+    UNKNOWN = "unknown"
+
+
+class Category(Base):
+    __tablename__ = "category"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+
+    items: Mapped[list["Item"]] = relationship(back_populates="category")
+
+
+class Item(Base):
+    __tablename__ = "item"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category_id: Mapped[int] = mapped_column(ForeignKey("category.id"))
+    # Цена на момент добавления: от неё считается порог в процентах
+    baseline_price: Mapped[int | None] = mapped_column(Integer)
+    # Порог уведомления: в копейках (rub) или в сотых долях процента (percent: 750 = 7,5%)
+    threshold_type: Mapped[ThresholdType | None] = mapped_column(str_enum(ThresholdType))
+    threshold_value: Mapped[int | None] = mapped_column(Integer)
+    in_digest: Mapped[bool] = mapped_column(Boolean, default=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    category: Mapped[Category] = relationship(back_populates="items")
+    sources: Mapped[list["Source"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan"
+    )
+
+
+class Source(Base):
+    __tablename__ = "source"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("item.id"))
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    domain: Mapped[str] = mapped_column(String(100))
+    method: Mapped[SourceMethod] = mapped_column(
+        str_enum(SourceMethod), default=SourceMethod.PARSER
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    fail_streak: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    item: Mapped[Item] = relationship(back_populates="sources")
+    prices: Mapped[list["PricePoint"]] = relationship(
+        back_populates="source", cascade="all, delete-orphan"
+    )
+
+
+class PricePoint(Base):
+    __tablename__ = "price_point"
+    __table_args__ = (Index("ix_price_point_source_time", "source_id", "checked_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    regular_price: Mapped[int | None] = mapped_column(Integer)
+    sale_price: Mapped[int | None] = mapped_column(Integer)
+    # Фактическая цена: sale_price, если есть скидка, иначе regular_price
+    effective_price: Mapped[int | None] = mapped_column(Integer)
+    availability: Mapped[Availability] = mapped_column(
+        str_enum(Availability), default=Availability.UNKNOWN
+    )
+    method: Mapped[SourceMethod] = mapped_column(
+        str_enum(SourceMethod), default=SourceMethod.PARSER
+    )
+    # Ошибка сканирования (капча, HTTP 403, цена не найдена); цены при этом пустые
+    error: Mapped[str | None] = mapped_column(Text)
+    # Подозрительный скачок: не участвует в минимумах
+    suspicious: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    source: Mapped[Source] = relationship(back_populates="prices")
