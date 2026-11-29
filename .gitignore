@@ -1,0 +1,22 @@
+# Секреты и локальные настройки
+.env
+config.toml
+
+# Данные
+data/
+*.db
+*.db-journal
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Редакторы и система
+.vscode/
+.idea/
+.DS_Store
+
