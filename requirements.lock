@@ -5,7 +5,7 @@
 #    pip-compile --no-emit-index-url --output-file=requirements.lock --strip-extras pyproject.toml
 #
 alembic==1.20.1
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
@@ -17,9 +17,9 @@ anyio==4.16.0
     #   starlette
     #   watchfiles
 apscheduler==3.11.3
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 argon2-cffi==25.1.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 argon2-cffi-bindings==26.2.0
     # via argon2-cffi
 certifi==2026.11.20
@@ -31,7 +31,7 @@ cffi==2.1.1
 click==8.5.1
     # via uvicorn
 fastapi==0.165.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 h11==0.16.0
     # via
     #   httpcore
@@ -41,15 +41,15 @@ httpcore==1.0.9
 httptools==0.9.0
     # via uvicorn
 httpx==0.29.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 idna==3.20
     # via
     #   anyio
     #   httpx
 itsdangerous==2.2.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 jinja2==3.1.6
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 mako==1.4.3
     # via alembic
 markupsafe==3.0.4
@@ -67,27 +67,27 @@ pydantic==2.14.4
 pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.3
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 pyrage==1.4.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
     #   uvicorn
 python-multipart==0.0.34
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 pyyaml==6.0.4
     # via uvicorn
 selectolax==1.0.2
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 sqlalchemy==2.1.9
     # via
     #   alembic
-    #   price-tracker (pyproject.toml)
+    #   perkd-prices (pyproject.toml)
 starlette==1.10.0
     # via fastapi
 tomli-w==1.2.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 typing-extensions==4.16.0
     # via
     #   alembic
@@ -107,7 +107,7 @@ typing-inspection==0.4.5
 tzlocal==5.4.5
     # via apscheduler
 uvicorn==0.55.0
-    # via price-tracker (pyproject.toml)
+    # via perkd-prices (pyproject.toml)
 uvloop==0.23.0
     # via uvicorn
 watchfiles==1.3.0
