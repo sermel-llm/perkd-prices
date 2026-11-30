@@ -78,7 +78,7 @@ def _good(point: PricePoint) -> bool:
     return point.error is None and bool(point.effective_price) and not point.suspicious
 
 
-def _price_at(item: Item, moment: datetime) -> int | None:
+def price_at(item: Item, moment: datetime) -> int | None:
     """Цена товара по состоянию на момент `moment` (только точки строго раньше него)."""
     latest: list[PricePoint] = []
     for source in item.sources:
@@ -91,7 +91,7 @@ def _price_at(item: Item, moment: datetime) -> int | None:
     return min((p.effective_price for p in in_stock or latest), default=None)
 
 
-def _history_min(item: Item, start: datetime | None, end: datetime) -> int | None:
+def history_min(item: Item, start: datetime | None, end: datetime) -> int | None:
     """Минимум среди точек в наличии в интервале [start, end)."""
     prices = [
         p.effective_price
@@ -117,15 +117,15 @@ def item_events(item: Item, crawl_started: datetime) -> list[Event]:
         return events
     price = best.price
 
-    all_time = _history_min(item, None, crawl_started)
+    all_time = history_min(item, None, crawl_started)
     if all_time is not None and price < all_time:
         events.append(Event(EventKind.NEW_ALL_TIME_LOW, item, price, all_time, best.source))
     else:
-        month = _history_min(item, crawl_started - timedelta(days=30), crawl_started)
+        month = history_min(item, crawl_started - timedelta(days=30), crawl_started)
         if month is not None and price < month:
             events.append(Event(EventKind.LOW_30_DAYS, item, price, month, best.source))
 
-    previous = _price_at(item, crawl_started)
+    previous = price_at(item, crawl_started)
     if previous is not None and price < previous:
         events.append(Event(EventKind.PRICE_DROP, item, price, previous, best.source))
 

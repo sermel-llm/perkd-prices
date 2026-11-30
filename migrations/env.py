@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from tracker import models  # noqa: F401  — регистрирует таблицы в Base.metadata
 from tracker.db import Base
+from tracker.models import UtcDateTime
 from tracker.settings import get_settings
 
 # this is the Alembic Config object, which provides
@@ -32,6 +33,13 @@ target_metadata = Base.metadata
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
 # ... etc.
+
+
+def render_item(type_, obj, autogen_context):
+    """Свои типы колонок пишем в миграции как стандартные: миграции не зависят от кода."""
+    if type_ == "type" and isinstance(obj, UtcDateTime):
+        return "sa.DateTime(timezone=True)"
+    return False
 
 
 def run_migrations_offline() -> None:
@@ -76,6 +84,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             render_as_batch=True,
+            render_item=render_item,
         )
 
         with context.begin_transaction():

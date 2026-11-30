@@ -2,7 +2,8 @@
 {% block content %}
 <form method="post" action="/crawl" class="toolbar">
   <button {% if crawl_running %}disabled{% endif %}>Обойти сейчас</button>
-  {% if next_crawl %}<span class="muted">Следующий обход по расписанию: {{ next_crawl | local }}</span>{% endif %}
+  {% if next_crawl %}<span class="muted">Следующий обход: {{ next_crawl | local }}</span>{% endif %}
+  {% if next_digest %}<span class="muted">· сводка: {{ next_digest | local }}</span>{% endif %}
   {% if crawl_running %}
     <span class="muted">Обход идёт… обновите страницу через минуту.</span>
   {% endif %}
