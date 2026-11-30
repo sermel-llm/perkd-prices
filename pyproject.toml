@@ -1,6 +1,6 @@
 [project]
 name = "price-tracker"
-version = "0.1.0"
+version = "1.0.0"
 description = "Трекер цен: веб-интерфейс, история, уведомления в Telegram"
 requires-python = ">=3.12"
 dependencies = [
