@@ -1,9 +1,11 @@
 """Обход: проверить источники и записать результат в историю цен."""
 
+import logging
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import httpx
 from sqlalchemy import select
@@ -12,6 +14,9 @@ from sqlalchemy.orm import Session
 from tracker.check import check_source
 from tracker.fetch import HEADERS
 from tracker.models import PricePoint, Source, utcnow
+from tracker.rules import Event, is_suspicious, item_events
+
+log = logging.getLogger(__name__)
 
 # Пауза между запросами к одному магазину, секунды: не нагружаем сайты
 DOMAIN_DELAY = 2.0
@@ -22,9 +27,22 @@ _lock = threading.Lock()
 
 @dataclass
 class CrawlReport:
+    started_at: datetime = field(default_factory=utcnow)
+    finished_at: datetime | None = None
     checked: int = 0
     failed: int = 0
     errors: list[str] = field(default_factory=list)
+    events: list[Event] = field(default_factory=list)
+
+
+# Итог последнего обхода — показываем на главной (до перезапуска сервиса)
+last_report: CrawlReport | None = None
+
+
+def _previous_point(source: Source) -> PricePoint | None:
+    """Последняя удачная точка источника, включая подозрительные."""
+    points = [p for p in source.prices if p.error is None and p.effective_price]
+    return max(points, key=lambda p: p.checked_at, default=None)
 
 
 def crawl_source(session: Session, source: Source, client: httpx.Client | None = None) -> bool:
@@ -33,6 +51,12 @@ def crawl_source(session: Session, source: Source, client: httpx.Client | None =
     now = utcnow()
     if result.ok:
         price = result.price
+        previous = _previous_point(source)
+        suspicious = previous is not None and is_suspicious(
+            previous.effective_price, price.effective_price
+        )
+        if previous is not None and previous.suspicious and not suspicious:
+            previous.suspicious = False  # две проверки подряд согласны: скачок настоящий
         session.add(
             PricePoint(
                 source=source,
@@ -41,6 +65,7 @@ def crawl_source(session: Session, source: Source, client: httpx.Client | None =
                 sale_price=price.sale_price,
                 effective_price=price.effective_price,
                 availability=price.availability,
+                suspicious=suspicious,
             )
         )
         source.fail_streak = 0
@@ -84,6 +109,20 @@ def crawl_all(
                 report.failed += 1
                 report.errors.append(f"{source.domain}: {source.last_error}")
             session.commit()  # сохраняем по одному: сбой посреди обхода не теряет остальное
+
+        items = {source.item for source in sources if not source.item.archived}
+        for item in sorted(items, key=lambda i: i.id):
+            try:
+                report.events.extend(item_events(item, report.started_at))
+            except Exception:  # ошибка в правилах не должна терять итог обхода
+                log.exception("правила для «%s» не сработали", item.name)
+                report.errors.append(f"{item.name}: ошибка при расчёте событий (см. журнал)")
+        report.finished_at = utcnow()
+        global last_report
+        last_report = report
+        for event in report.events:
+            log.info("событие: %s", event.describe())
+        log.info("обход: проверено %d, ошибок %d", report.checked, report.failed)
     finally:
         if own:
             client.close()

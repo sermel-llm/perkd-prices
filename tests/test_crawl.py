@@ -80,3 +80,58 @@ def test_crawl_sets_baseline_for_imported_item(session):
     respx.get(NIX).respond(403)
     crawl_all(session, sleep=lambda _: None)
     assert session.get(Source, 1).item.baseline_price == 3319800
+
+
+@respx.mock
+def test_crawl_marks_suspicious_jump_then_confirms_it(session):
+    from tracker.models import PricePoint
+    from tracker.models import utcnow as now
+
+    kns = session.get(Source, 1)
+    session.add(PricePoint(source=kns, checked_at=now(), effective_price=1000000))  # 10 000 ₽
+    session.commit()
+    respx.get(KNS).respond(200, text=(FIXTURES / "kns_1.html").read_text(encoding="utf-8"))
+    respx.get(NIX).respond(403)
+
+    crawl_all(session, sleep=lambda _: None)  # 33 198 ₽ — скачок > 40%
+    assert [p.suspicious for p in sorted(kns.prices, key=lambda p: p.id)] == [False, True]
+
+    crawl_all(session, sleep=lambda _: None)  # снова 33 198 ₽ — скачок подтверждён
+    assert [p.suspicious for p in sorted(kns.prices, key=lambda p: p.id)] == [False, False, False]
+
+
+@respx.mock
+def test_crawl_report_has_events(session):
+    import tracker.crawl as crawl
+
+    respx.get(KNS).respond(403)
+    respx.get(NIX).respond(403)
+    for _ in range(3):
+        report = crawl_all(session, sleep=lambda _: None)
+    assert [e.kind for e in report.events] == ["source_failing", "source_failing"]
+    assert crawl.last_report is report and report.finished_at is not None
+
+
+@respx.mock
+def test_crawl_with_app_session_and_existing_history(tmp_path):
+    """Регрессия: точки из БД (без пояса) и свежие (с поясом) сравнивались с ошибкой."""
+    from sqlalchemy.orm import sessionmaker
+
+    import tracker.crawl as crawl
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    Base.metadata.create_all(engine)
+    AppSession = sessionmaker(bind=engine, expire_on_commit=False)  # как SessionLocal
+    html = (FIXTURES / "kns_1.html").read_text(encoding="utf-8")
+    respx.get(KNS).respond(200, text=html)
+    with AppSession() as s:
+        s.add(Source(item=Item(name="SSD", category=Category(name="ПК")), url=KNS, domain="kns.ru"))
+        s.commit()
+    with AppSession() as s:
+        crawl_all(s, sleep=lambda _: None)
+    with AppSession() as s:  # история уже в БД, новая точка — в памяти
+        report = crawl_all(s, sleep=lambda _: None)
+    assert report.errors == []
+    assert crawl.last_report is report
+    with AppSession() as s:
+        assert s.get(Source, 1).prices[0].checked_at.tzinfo is not None

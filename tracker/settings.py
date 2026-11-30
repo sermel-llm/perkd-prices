@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     env: str = "dev"
     database_path: Path = Path("data/tracker.db")
     timezone: str = "Europe/Moscow"
+    # Обходы по расписанию; выключается, например, для второго экземпляра приложения
+    scheduler_enabled: bool = True
 
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None

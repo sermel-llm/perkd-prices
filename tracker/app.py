@@ -1,5 +1,7 @@
+import logging
 import re
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -22,7 +24,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from tracker import __version__
+import tracker.crawl as crawl_module
+from tracker import __version__, scheduler
 from tracker.check import check_source
 from tracker.crawl import crawl_all
 from tracker.crawl import is_running as is_crawl_running
@@ -44,7 +47,20 @@ from tracker.toml_io import export_items, import_items
 from tracker.urls import clean_url, domain_of
 
 BASE_DIR = Path(__file__).parent
-app = FastAPI(title="Price tracker")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Запуск и остановка планировщика вместе с веб-приложением."""
+    if get_settings().scheduler_enabled:
+        with SessionLocal() as session:
+            scheduler.start(parse_times(get_app_settings(session).crawl_times) or [])
+    yield
+    scheduler.shutdown()
+
+
+app = FastAPI(title="Price tracker", lifespan=lifespan)
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
@@ -71,6 +87,8 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     ).all()
     context = {"categories": categories, "crawl_started": crawl == "started"}
     context["crawl_running"] = is_crawl_running()
+    context["report"] = crawl_module.last_report
+    context["next_crawl"] = scheduler.next_crawl()
     return templates.TemplateResponse(request, "index.html", context)
 
 
@@ -343,6 +361,7 @@ def save_settings(
     settings.digest_only_changes = digest_only_changes
     settings.heartbeat = heartbeat
     session.commit()
+    scheduler.set_crawl_times(crawl)  # новое расписание действует сразу, без перезапуска
     return RedirectResponse("/settings?saved=true", status_code=303)
 
 

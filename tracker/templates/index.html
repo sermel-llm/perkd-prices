@@ -2,12 +2,25 @@
 {% block content %}
 <form method="post" action="/crawl" class="toolbar">
   <button {% if crawl_running %}disabled{% endif %}>Обойти сейчас</button>
+  {% if next_crawl %}<span class="muted">Следующий обход по расписанию: {{ next_crawl | local }}</span>{% endif %}
   {% if crawl_running %}
     <span class="muted">Обход идёт… обновите страницу через минуту.</span>
-  {% elif crawl_started %}
-    <span class="good">Обход завершён.</span>
   {% endif %}
 </form>
+{% if report and report.finished_at %}
+  <details class="report" {% if crawl_started or report.events %}open{% endif %}>
+    <summary>
+      Последний обход {{ report.finished_at | local }}: проверено {{ report.checked }},
+      ошибок {{ report.failed }}, событий {{ report.events | length }}
+    </summary>
+    <ul>
+      {% for event in report.events %}
+        <li {% if event.kind.urgent %}class="good"{% endif %}>{% if event.kind.urgent %}🔥 {% endif %}{{ event.describe() }}</li>
+      {% endfor %}
+      {% for error in report.errors %}<li class="error">⚠️ {{ error }}</li>{% endfor %}
+    </ul>
+  </details>
+{% endif %}
 {% for category in categories %}
   <h2>{{ category.name }}</h2>
   <table>
