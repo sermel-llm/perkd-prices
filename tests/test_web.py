@@ -31,3 +31,21 @@ def test_index_lists_items(client):
     assert response.status_code == 200
     assert "Накопители" in response.text
     assert "SSD Samsung 9100 Pro" in response.text
+
+
+def test_create_category_and_item(client):
+    response = client.post("/categories", data={"name": "  Память  "})
+    assert response.status_code == 200  # TestClient сам прошёл по редиректу на /
+    assert "Память" in response.text
+
+    client.post("/categories", data={"name": "Память"})  # дубль игнорируется
+    assert client.get("/").text.count("<h2>Память</h2>") == 1
+
+
+def test_create_item(client):
+    response = client.post("/items", data={"name": "Crucial 16GB", "category_id": 1})
+    assert "Crucial 16GB" in response.text
+
+
+def test_empty_name_rejected(client):
+    assert client.post("/categories", data={"name": ""}).status_code == 422

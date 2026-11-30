@@ -2,8 +2,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -38,3 +38,24 @@ def index(request: Request, session: SessionDep):
         .order_by(Category.name)
     ).all()
     return templates.TemplateResponse(request, "index.html", {"categories": categories})
+
+
+@app.post("/categories")
+def create_category(session: SessionDep, name: Annotated[str, Form(min_length=1)]):
+    name = name.strip()
+    exists = session.scalar(select(Category).where(Category.name == name))
+    if name and not exists:
+        session.add(Category(name=name))
+        session.commit()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/items")
+def create_item(
+    session: SessionDep,
+    name: Annotated[str, Form(min_length=1)],
+    category_id: Annotated[int, Form()],
+):
+    session.add(Item(name=name.strip(), category_id=category_id))
+    session.commit()
+    return RedirectResponse("/", status_code=303)

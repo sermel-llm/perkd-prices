@@ -10,7 +10,18 @@
       <tr><td colspan="2" class="muted">Нет товаров</td></tr>
     {% endfor %}
   </table>
+  <form method="post" action="/items">
+    <input type="hidden" name="category_id" value="{{ category.id }}">
+    <input name="name" placeholder="Новый товар" required>
+    <button>Добавить товар</button>
+  </form>
 {% else %}
   <p class="muted">Пока нет ни одной категории.</p>
 {% endfor %}
+
+<h2>Новая категория</h2>
+<form method="post" action="/categories">
+  <input name="name" placeholder="Например, Накопители" required>
+  <button>Добавить категорию</button>
+</form>
 {% endblock %}
