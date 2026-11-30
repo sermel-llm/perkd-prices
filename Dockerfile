@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRACKER_DATABASE_PATH=/data/tracker.db
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends sqlite3 curl \
+    && apt-get install -y --no-install-recommends sqlite3 curl git openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

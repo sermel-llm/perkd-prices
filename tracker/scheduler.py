@@ -14,8 +14,10 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
+from tracker.backup import run_backup
 from tracker.db import SessionLocal
-from tracker.notify import service
+from tracker.notify import service, telegram
+from tracker.notify.messages import Message
 from tracker.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -34,6 +36,19 @@ def crawl_job() -> None:
 def digest_job() -> None:
     with SessionLocal() as session:
         service.send_digest(session)
+
+
+def backup_job() -> None:
+    """Ежедневная копия; о сбое — сообщение в Telegram (через общую очередь)."""
+    try:
+        run_backup()
+    except Exception as e:
+        log.exception("резервная копия не сделана")
+        text = f"❌ <b>Резервная копия не сделана</b>\n{telegram.escape(str(e))}"
+        key = f"backup-failed:{datetime.now():%Y-%m-%d}"
+        with SessionLocal() as session:
+            service.queue(session, "problem", Message(text, [], key=key))
+            service.flush(session)
 
 
 def flush_job() -> None:
@@ -75,6 +90,14 @@ def start(crawl_times: list[str], digest_times: list[str]) -> None:
     _scheduler = BackgroundScheduler(timezone=ZoneInfo(get_settings().timezone))
     _scheduler.start()
     _scheduler.add_job(flush_job, IntervalTrigger(minutes=5), id="flush", max_instances=1)
+    _scheduler.add_job(
+        backup_job,
+        CronTrigger(hour=3, minute=30, timezone=_scheduler.timezone),  # ночью, вне обходов
+        id="backup",
+        coalesce=True,
+        misfire_grace_time=6 * 3600,
+        max_instances=1,
+    )
     set_times(crawl_times, digest_times)
 
 

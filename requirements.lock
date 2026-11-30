@@ -68,6 +68,8 @@ pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.3
     # via price-tracker (pyproject.toml)
+pyrage==1.4.0
+    # via price-tracker (pyproject.toml)
 python-dotenv==1.2.4
     # via
     #   pydantic-settings

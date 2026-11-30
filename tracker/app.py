@@ -27,6 +27,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.crawl as crawl_module
 from tracker import __version__, auth, scheduler
+from tracker.backup import BackupError, run_backup
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
@@ -337,10 +338,18 @@ def render_settings(
     import_error: str | None = None,
     import_report=None,
     telegram_result: str | None = None,
+    backup_result: str | None = None,
 ):
     context = {"s": settings, "error": error, "saved": saved}
     context |= {"import_error": import_error, "import_report": import_report}
     context |= {"telegram_ok": telegram.is_configured(), "telegram_result": telegram_result}
+    env = get_settings()
+    context |= {
+        "backup_result": backup_result,
+        "backup_files": backup_files(),
+        "backup_encrypted": bool(env.backup_age_recipient),
+        "backup_git": bool(env.backup_git_remote),
+    }
     status = 400 if error or import_error else 200
     return templates.TemplateResponse(request, "settings.html", context, status_code=status)
 
@@ -495,3 +504,27 @@ def login(
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
+
+
+@app.post("/settings/backup-now", response_class=HTMLResponse)
+def backup_now(request: Request, session: SessionDep):
+    settings = get_app_settings(session)
+    try:
+        path = run_backup()
+    except BackupError as e:
+        return render_settings(request, settings, backup_result=f"⚠️ {e}")
+    return render_settings(request, settings, backup_result=f"Копия сделана: {path.name}")
+
+
+def backup_files() -> list[tuple[str, int, datetime]]:
+    """Последние копии для страницы настроек: имя, размер в КБ, время."""
+    folder = get_settings().backup_dir
+    if not folder.exists():
+        return []
+    files = sorted(
+        (p for p in folder.iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True
+    )
+    return [
+        (p.name, max(1, p.stat().st_size // 1024), datetime.fromtimestamp(p.stat().st_mtime, UTC))
+        for p in files[:8]
+    ]

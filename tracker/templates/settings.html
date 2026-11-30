@@ -46,6 +46,20 @@
   <button {% if not telegram_ok %}disabled{% endif %}>Отправить сводку сейчас</button>
 </form>
 
+<h3 id="backup">Резервные копии</h3>
+<p class="muted">Каждую ночь в 03:30 и перед каждым запуском новой версии.
+  {% if backup_encrypted %}Копии шифруются (age).{% else %}<span class="error">⚠️ Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}
+  {% if backup_git %}Ночная копия отправляется в git-репозиторий.{% endif %}</p>
+{% if backup_result %}<p {% if backup_result.startswith("⚠️") %}class="error"{% else %}class="good"{% endif %}>{{ backup_result }}</p>{% endif %}
+{% if backup_files %}
+  <ul class="muted">
+    {% for name, size, moment in backup_files %}<li>{{ name }} — {{ size }} КБ, {{ moment | local }}</li>{% endfor %}
+  </ul>
+{% endif %}
+<form method="post" action="/settings/backup-now">
+  <button>Сделать копию сейчас</button>
+</form>
+
 <h3 id="toml">Экспорт и импорт товаров</h3>
 <p class="muted">Файл TOML: товары, категории, пороги и ссылки (без истории цен).
   Импорт добавляет новое и обновляет пороги, ничего не удаляет.</p>
