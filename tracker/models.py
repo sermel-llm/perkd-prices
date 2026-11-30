@@ -154,3 +154,33 @@ class AppSettings(Base):
     heartbeat: Mapped[bool] = mapped_column(Boolean, default=True)
     # Сколько раз в день можно звать Claude, когда парсер не справился
     llm_daily_limit: Mapped[int] = mapped_column(Integer, default=20)
+
+
+class NotificationStatus(enum.StrEnum):
+    PENDING = "pending"  # ждёт отправки (например, тихие часы)
+    SENT = "sent"
+    FAILED = "failed"  # будет повторена
+
+
+class NotificationLog(Base):
+    """Журнал сообщений в Telegram: очередь, история и защита от повторов."""
+
+    __tablename__ = "notification_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    # urgent — новый минимум; problem — сбой источника или обхода; digest — сводка
+    kind: Mapped[str] = mapped_column(String(20))
+    # Ключ защиты от повторов: одно и то же событие не отправляется дважды
+    key: Mapped[str | None] = mapped_column(String(200), unique=True)
+    text: Mapped[str] = mapped_column(Text)
+    # Кнопки-ссылки: JSON-список пар [текст, url]
+    buttons: Mapped[str | None] = mapped_column(Text)
+    # Можно ли отправлять в тихие часы (сводка — да: её время выбрано явно)
+    quiet_ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[NotificationStatus] = mapped_column(
+        str_enum(NotificationStatus), default=NotificationStatus.PENDING
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)

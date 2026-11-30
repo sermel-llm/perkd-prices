@@ -39,8 +39,11 @@
     После правки .env перезапустите сервис.</p>
 {% endif %}
 {% if telegram_result %}<p {% if telegram_result.startswith("⚠️") %}class="error"{% else %}class="good"{% endif %}>{{ telegram_result }}</p>{% endif %}
-<form method="post" action="/settings/telegram-test">
+<form method="post" action="/settings/telegram-test" class="inline">
   <button {% if not telegram_ok %}disabled{% endif %}>Отправить тестовое сообщение</button>
+</form>
+<form method="post" action="/settings/digest-now" class="inline">
+  <button {% if not telegram_ok %}disabled{% endif %}>Отправить сводку сейчас</button>
 </form>
 
 <h3 id="toml">Экспорт и импорт товаров</h3>

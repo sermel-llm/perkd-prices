@@ -27,7 +27,6 @@ from sqlalchemy.orm import Session, selectinload
 import tracker.crawl as crawl_module
 from tracker import __version__, scheduler
 from tracker.check import check_source
-from tracker.crawl import crawl_all
 from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
 from tracker.models import (
@@ -40,6 +39,7 @@ from tracker.models import (
     ThresholdType,
     utcnow,
 )
+from tracker.notify import service as notify_service
 from tracker.notify import telegram
 from tracker.parsers.base import parse_price
 from tracker.pricing import best_price, chart_data, latest_point, threshold_price
@@ -56,7 +56,11 @@ async def lifespan(_app: FastAPI):
     """Запуск и остановка планировщика вместе с веб-приложением."""
     if get_settings().scheduler_enabled:
         with SessionLocal() as session:
-            scheduler.start(parse_times(get_app_settings(session).crawl_times) or [])
+            app_settings = get_app_settings(session)
+            scheduler.start(
+                parse_times(app_settings.crawl_times) or [],
+                parse_times(app_settings.digest_times) or [],
+            )
     yield
     scheduler.shutdown()
 
@@ -90,6 +94,7 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     context["crawl_running"] = is_crawl_running()
     context["report"] = crawl_module.last_report
     context["next_crawl"] = scheduler.next_crawl()
+    context["next_digest"] = scheduler.next_digest()
     return templates.TemplateResponse(request, "index.html", context)
 
 
@@ -364,13 +369,13 @@ def save_settings(
     settings.digest_only_changes = digest_only_changes
     settings.heartbeat = heartbeat
     session.commit()
-    scheduler.set_crawl_times(crawl)  # новое расписание действует сразу, без перезапуска
+    scheduler.set_times(crawl, digest)  # новое расписание действует сразу, без перезапуска
     return RedirectResponse("/settings?saved=true", status_code=303)
 
 
 def run_crawl_in_background() -> None:
     with SessionLocal() as session:
-        crawl_all(session)
+        notify_service.crawl_and_notify(session)
 
 
 @app.post("/crawl")
@@ -428,3 +433,15 @@ def telegram_test(request: Request, session: SessionDep):
     return render_settings(
         request, settings, telegram_result="Сообщение отправлено — проверьте чат."
     )
+
+
+@app.post("/settings/digest-now", response_class=HTMLResponse)
+def digest_now(request: Request, session: SessionDep):
+    settings = get_app_settings(session)
+    if not telegram.is_configured():
+        return render_settings(request, settings, telegram_result="⚠️ Telegram не настроен")
+    if not notify_service.send_digest(session):
+        result = "Сводка пустая: изменений нет и ежедневное сообщение выключено."
+    else:
+        result = "Сводка поставлена в очередь и отправлена — проверьте чат."
+    return render_settings(request, settings, telegram_result=result)
