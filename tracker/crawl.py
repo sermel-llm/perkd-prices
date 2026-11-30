@@ -46,6 +46,8 @@ def crawl_source(session: Session, source: Source, client: httpx.Client | None =
         source.fail_streak = 0
         source.last_error = None
         source.last_success_at = now
+        if source.item.baseline_price is None:  # товар из импорта: первая цена — базовая
+            source.item.baseline_price = price.effective_price
     else:
         session.add(PricePoint(source=source, checked_at=now, error=result.error))
         source.fail_streak += 1

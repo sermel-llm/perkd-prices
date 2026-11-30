@@ -222,3 +222,27 @@ def test_crawl_button(client, monkeypatch):
     page = client.post("/crawl").text
     assert calls == [1]
     assert "Обход завершён" in page
+
+
+def test_export_import_via_web(client):
+    client.post("/items/1/settings", data={"threshold_type": "rub", "threshold_value": "25000"})
+    response = client.get("/export.toml")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    assert 'threshold = "25000"' in response.text
+
+    text = response.text.replace("SSD Samsung 9100 Pro", "SSD Новый")
+    files = {"file": ("items.toml", text.encode(), "application/toml")}
+    page = client.post("/import", files=files).text
+    assert "новых товаров 1" in page
+    assert "SSD Новый" in client.get("/").text
+
+
+def test_import_error_rolls_back(client):
+    bad = (
+        '[[item]]\nname = "X"\ncategory = "Импортная"\nthreshold = "1000"\n\n'
+        '[[item]]\nname = "Y"\ncategory = "Z"\nthreshold = "abc"'
+    )
+    page = client.post("/import", files={"file": ("x.toml", bad.encode())}).text
+    assert "Импорт не выполнен" in page
+    assert "Импортная" not in client.get("/").text  # первый товар тоже не сохранился

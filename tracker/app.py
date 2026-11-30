@@ -6,7 +6,16 @@ from typing import Annotated
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -31,6 +40,7 @@ from tracker.models import (
 from tracker.parsers.base import parse_price
 from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
+from tracker.toml_io import export_items, import_items
 
 BASE_DIR = Path(__file__).parent
 app = FastAPI(title="Price tracker")
@@ -281,13 +291,18 @@ def parse_times(text: str) -> list[str] | None:
     return sorted(set(times)) or None
 
 
-def render_settings(request: Request, settings: AppSettings, error: str | None = None, saved=False):
-    return templates.TemplateResponse(
-        request,
-        "settings.html",
-        {"s": settings, "error": error, "saved": saved},
-        status_code=400 if error else 200,
-    )
+def render_settings(
+    request: Request,
+    settings: AppSettings,
+    error: str | None = None,
+    saved: bool = False,
+    import_error: str | None = None,
+    import_report=None,
+):
+    context = {"s": settings, "error": error, "saved": saved}
+    context |= {"import_error": import_error, "import_report": import_report}
+    status = 400 if error or import_error else 200
+    return templates.TemplateResponse(request, "settings.html", context, status_code=status)
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -341,3 +356,27 @@ def crawl_now(background: BackgroundTasks):
     if not is_crawl_running():
         background.add_task(run_crawl_in_background)
     return RedirectResponse("/?crawl=started", status_code=303)
+
+
+@app.get("/export.toml")
+def export_toml(session: SessionDep):
+    """Скачать список товаров, порогов и ссылок одним файлом."""
+    filename = f"price-tracker-{utcnow():%Y-%m-%d}.toml"
+    return Response(
+        export_items(session),
+        media_type="application/toml; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/import", response_class=HTMLResponse)
+async def import_toml(request: Request, session: SessionDep, file: UploadFile):
+    settings = get_app_settings(session)
+    raw = await file.read()
+    try:
+        report = import_items(session, raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as e:
+        session.rollback()  # ошибка посреди файла — не оставляем половину изменений
+        message = "файл не в UTF-8" if isinstance(e, UnicodeDecodeError) else str(e)
+        return render_settings(request, settings, import_error=message)
+    return render_settings(request, settings, import_report=report)
