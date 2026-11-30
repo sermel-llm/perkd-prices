@@ -74,10 +74,15 @@
       timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
     });
     const rub = (v) => v.toLocaleString("ru-RU") + " ₽";
-    const datasets = chart.datasets.map((d) => ({ ...d, stepped: true, pointRadius: 3 }));
+    const palette = ["#2563eb", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#65a30d"];
+    const datasets = chart.datasets.map((d, i) => ({
+      ...d, stepped: true, pointRadius: 3, borderWidth: 2, order: 0,
+      borderColor: palette[i % palette.length], backgroundColor: palette[i % palette.length],
+    }));
     const xs = datasets.flatMap((d) => d.data.map((p) => p.x));
     const line = (label, y, color) => ({
-      label, borderColor: color, borderDash: [6, 4], pointRadius: 0,
+      label, borderColor: color, backgroundColor: color, borderDash: [6, 4], pointRadius: 0,
+      borderWidth: 1.5, order: 1,  // пунктиры под линиями магазинов
       data: [{ x: Math.min(...xs), y }, { x: Math.max(...xs), y }],
     });
     if (chart.threshold) datasets.push(line("порог", chart.threshold, "#1b7a2e"));
