@@ -72,3 +72,11 @@ def test_error_then_success_resets_streak(session):
     nix = session.get(Source, 2)
     assert nix.fail_streak == 0 and nix.last_error is None
     assert session.get(Source, 1).fail_streak == 2
+
+
+@respx.mock
+def test_crawl_sets_baseline_for_imported_item(session):
+    respx.get(KNS).respond(200, text=(FIXTURES / "kns_1.html").read_text(encoding="utf-8"))
+    respx.get(NIX).respond(403)
+    crawl_all(session, sleep=lambda _: None)
+    assert session.get(Source, 1).item.baseline_price == 3319800

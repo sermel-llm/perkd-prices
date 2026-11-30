@@ -30,4 +30,20 @@
 
   <p><button>Сохранить</button></p>
 </form>
+
+<h3 id="toml">Экспорт и импорт товаров</h3>
+<p class="muted">Файл TOML: товары, категории, пороги и ссылки (без истории цен).
+  Импорт добавляет новое и обновляет пороги, ничего не удаляет.</p>
+<p><a href="/export.toml">Скачать список товаров (.toml)</a></p>
+{% if import_error %}<p class="error">⚠️ Импорт не выполнен: {{ import_error }}</p>{% endif %}
+{% if import_report %}
+  <p class="good">Импорт выполнен: новых товаров {{ import_report.items_created }},
+    обновлено {{ import_report.items_updated }}, новых ссылок {{ import_report.sources_added }}.
+    {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</p>
+  {% for warning in import_report.warnings %}<p class="error">⚠️ {{ warning }}</p>{% endfor %}
+{% endif %}
+<form method="post" action="/import" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".toml" required>
+  <button>Импортировать</button>
+</form>
 {% endblock %}
