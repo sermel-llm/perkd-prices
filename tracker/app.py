@@ -6,7 +6,7 @@ from typing import Annotated
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from tracker import __version__
 from tracker.check import check_source
+from tracker.crawl import crawl_all
+from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
 from tracker.models import (
     AppSettings,
@@ -50,13 +52,15 @@ def health():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, session: SessionDep):
+def index(request: Request, session: SessionDep, crawl: str = ""):
     categories = session.scalars(
         select(Category)
         .options(selectinload(Category.items).selectinload(Item.sources))
         .order_by(Category.name)
     ).all()
-    return templates.TemplateResponse(request, "index.html", {"categories": categories})
+    context = {"categories": categories, "crawl_started": crawl == "started"}
+    context["crawl_running"] = is_crawl_running()
+    return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.post("/categories")
@@ -324,3 +328,16 @@ def save_settings(
     settings.heartbeat = heartbeat
     session.commit()
     return RedirectResponse("/settings?saved=true", status_code=303)
+
+
+def run_crawl_in_background() -> None:
+    with SessionLocal() as session:
+        crawl_all(session)
+
+
+@app.post("/crawl")
+def crawl_now(background: BackgroundTasks):
+    """Запустить обход сейчас. Работает в фоне: страница не ждёт ~1 минуту."""
+    if not is_crawl_running():
+        background.add_task(run_crawl_in_background)
+    return RedirectResponse("/?crawl=started", status_code=303)

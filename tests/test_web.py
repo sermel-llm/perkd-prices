@@ -214,3 +214,11 @@ def test_settings_validation(client, field, value, message):
     assert response.status_code == 400
     assert message in response.text
     assert 'value="08:00, 14:00, 20:00"' in client.get("/settings").text  # ничего не сохранилось
+
+
+def test_crawl_button(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda: calls.append(1))
+    page = client.post("/crawl").text
+    assert calls == [1]
+    assert "Обход завершён" in page

@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
+<form method="post" action="/crawl" class="toolbar">
+  <button {% if crawl_running %}disabled{% endif %}>Обойти сейчас</button>
+  {% if crawl_running %}
+    <span class="muted">Обход идёт… обновите страницу через минуту.</span>
+  {% elif crawl_started %}
+    <span class="good">Обход завершён.</span>
+  {% endif %}
+</form>
 {% for category in categories %}
   <h2>{{ category.name }}</h2>
   <table>
