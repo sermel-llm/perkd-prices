@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Трекер цен{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 0 16px; }
+    header { display: flex; gap: 16px; align-items: baseline; border-bottom: 1px solid #ddd; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+    .muted { color: #888; }
+    .error { color: #b00020; }
+    .good { color: #1b7a2e; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="/">Трекер цен</a></h1>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} — Трекер цен{% endblock %}
+{% block content %}
+<p><a href="/">← Все товары</a> · {{ item.category.name }}</p>
+<h2>{{ item.name }}</h2>
+{% set best = best_price(item) %}
+{% set limit = threshold_price(item) %}
+<p>
+  Лучшая цена: <strong {% if best and limit and best.price <= limit %}class="good"{% endif %}>{{ best.price | rub if best else "—" }}</strong>
+  {% if best %}({{ best.source.domain }}){% endif %}
+  · базовая (при добавлении): {{ item.baseline_price | rub }}
+</p>
+
+<h3>Уведомления</h3>
+{% if settings_error %}<p class="error">⚠️ {{ settings_error }}</p>{% endif %}
+<form method="post" action="/items/{{ item.id }}/settings">
+  <label>Порог:
+    <select name="threshold_type">
+      <option value="" {% if not item.threshold_type %}selected{% endif %}>нет</option>
+      <option value="rub" {% if item.threshold_type == "rub" %}selected{% endif %}>цена ниже, ₽</option>
+      <option value="percent" {% if item.threshold_type == "percent" %}selected{% endif %}>снижение от базовой, %</option>
+    </select>
+  </label>
+  <input name="threshold_value" size="10"
+         value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
+  <label><input type="checkbox" name="in_digest" value="true" {% if item.in_digest %}checked{% endif %}> в сводке</label>
+  <button>Сохранить</button>
+</form>
+{% if limit %}<p class="muted">Уведомлю, когда цена станет {{ limit | rub }} или ниже.</p>{% endif %}
+
+<h3>Источники</h3>
+<table>
+  <tr><th>Магазин</th><th>Цена</th><th>Наличие</th><th>Проверено</th><th></th></tr>
+  {% for source in item.sources %}
+    {% set last = latest_point(source) %}
+    <tr>
+      <td>
+        <a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
+        {% if source.last_error %}
+          <span class="error" title="{{ source.last_error }}">⚠️ {{ source.last_error }}</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if last and last.sale_price %}
+          <s class="muted">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
+        {% elif last %}
+          {{ last.regular_price | rub }}
+        {% else %}—{% endif %}
+      </td>
+      <td>{{ availability_labels[last.availability] if last else "—" }}</td>
+      <td class="muted">
+        {{ source.last_success_at | local }}
+      </td>
+      <td>
+        <form method="post" action="/sources/{{ source.id }}/delete"
+              onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
+          <button>Удалить</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Пока нет источников.</td></tr>
+  {% endfor %}
+</table>
+
+<h3>Добавить источник</h3>
+<p class="muted">Ссылка сразу проверяется: сохраняется, только если цена нашлась.</p>
+{% if error %}<p class="error">⚠️ Не удалось добавить: {{ error }}</p>{% endif %}
+<form method="post" action="/items/{{ item.id }}/sources">
+  <input name="url" type="url" value="{{ url }}" placeholder="https://..." required size="60">
+  <button>Проверить и добавить</button>
+</form>
+
+<h3>Опасная зона</h3>
+<form method="post" action="/items/{{ item.id }}/delete"
+      onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">
+  <button>Удалить товар</button>
+</form>
+{% endblock %}

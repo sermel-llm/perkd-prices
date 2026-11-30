@@ -1,0 +1,168 @@
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import respx
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+
+from tracker.app import app, format_rub, get_session
+from tracker.db import Base, make_engine
+from tracker.models import Category, Item
+
+
+@pytest.fixture
+def client(tmp_path):
+    # Отдельная БД-файл на каждый тест: TestClient работает в другом потоке
+    engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, expire_on_commit=False)
+    with TestSession() as session:
+        session.add(Item(name="SSD Samsung 9100 Pro", category=Category(name="Накопители")))
+        session.commit()
+
+    def override():
+        with TestSession() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_index_lists_items(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Накопители" in response.text
+    assert "SSD Samsung 9100 Pro" in response.text
+
+
+def test_create_category_and_item(client):
+    response = client.post("/categories", data={"name": "  Память  "})
+    assert response.status_code == 200  # TestClient сам прошёл по редиректу на /
+    assert "Память" in response.text
+
+    client.post("/categories", data={"name": "Память"})  # дубль игнорируется
+    assert client.get("/").text.count("<h2>Память</h2>") == 1
+
+
+def test_create_item(client):
+    response = client.post("/items", data={"name": "Crucial 16GB", "category_id": 1})
+    assert "Crucial 16GB" in response.text
+
+
+def test_empty_name_rejected(client):
+    assert client.post("/categories", data={"name": ""}).status_code == 422
+
+
+def test_item_page(client):
+    response = client.get("/items/1")
+    assert response.status_code == 200
+    assert "SSD Samsung 9100 Pro" in response.text
+    assert "Накопители" in response.text
+
+
+def test_item_not_found(client):
+    assert client.get("/items/999").status_code == 404
+
+
+def test_delete_item(client):
+    response = client.post("/items/1/delete")
+    assert "SSD Samsung 9100 Pro" not in response.text
+    assert client.get("/items/1").status_code == 404
+
+
+KNS = "https://www.kns.ru/product/ssd/"
+KNS_HTML = (Path(__file__).parent / "fixtures" / "kns_1.html").read_text(encoding="utf-8")
+
+
+@respx.mock
+def test_add_source_scans_and_sets_baseline(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert response.status_code == 200
+    page = response.text
+    assert "kns.ru" in page
+    assert "36 518 ₽" in page  # обычная цена зачёркнута
+    assert "33 198 ₽" in page  # цена со скидкой — она же базовая
+    assert "в наличии" in page
+
+
+@respx.mock
+def test_add_source_failure_is_not_saved(client):
+    respx.get(KNS).respond(403)
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert response.status_code == 400
+    assert "HTTP 403" in response.text
+    assert "Пока нет источников" in response.text
+
+
+@respx.mock
+def test_duplicate_source_rejected(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert "уже добавлена" in response.text
+
+
+def test_bad_url_rejected(client):
+    response = client.post("/items/1/sources", data={"url": "kns.ru/x"})
+    assert "http://" in response.text
+
+
+@respx.mock
+def test_delete_source(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    response = client.post("/sources/1/delete")
+    assert "Пока нет источников" in response.text
+
+
+def test_format_rub():
+    assert format_rub(1299000) == "12 990 ₽"
+    assert format_rub(129950) == "1 299,50 ₽"
+    assert format_rub(None) == "—"
+
+
+def test_threshold_settings(client):
+    response = client.post(
+        "/items/1/settings",
+        data={"threshold_type": "percent", "threshold_value": "7,5", "in_digest": "true"},
+    )
+    assert response.status_code == 200
+    assert 'value="7,5"' in response.text
+
+    data = {"threshold_type": "rub", "threshold_value": "25 000"}
+    response = client.post("/items/1/settings", data=data)
+    assert "25 000 ₽ или ниже" in response.text
+    assert "checked" not in response.text  # чекбокс «в сводке» снят
+
+
+def test_threshold_settings_validation(client):
+    data = {"threshold_type": "percent", "threshold_value": "150"}
+    response = client.post("/items/1/settings", data=data)
+    assert response.status_code == 400
+    assert "от 0 до 100" in response.text
+
+
+@respx.mock
+def test_index_shows_best_price(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    page = client.get("/").text
+    assert "33 198 ₽" in page
+    assert "kns.ru" in page
+
+
+def test_format_local():
+    from tracker.app import format_local
+
+    assert format_local(datetime(2026, 11, 30, 10, 46)) == "30.11 13:46"  # UTC → Москва
+    assert format_local(None) == "—"
+
+
+def test_format_percent():
+    from tracker.app import format_percent
+
+    assert format_percent(750) == "7,5"
+    assert format_percent(1000) == "10"
