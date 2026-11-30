@@ -41,6 +41,7 @@ from tracker.parsers.base import parse_price
 from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
 from tracker.toml_io import export_items, import_items
+from tracker.urls import clean_url, domain_of
 
 BASE_DIR = Path(__file__).parent
 app = FastAPI(title="Price tracker")
@@ -184,7 +185,7 @@ def add_source(
 ):
     """Пробное сканирование: источник сохраняется, только если цена нашлась."""
     item = get_item(session, item_id)
-    url = url.strip()
+    url = clean_url(url)
     if urlparse(url).scheme not in ("http", "https"):
         return render_item(request, item, "ссылка должна начинаться с http:// или https://", url)
     if session.scalar(select(Source).where(Source.url == url)):
@@ -198,7 +199,7 @@ def add_source(
     source = Source(
         item=item,
         url=url,
-        domain=urlparse(url).netloc.removeprefix("www."),
+        domain=domain_of(url),
         last_success_at=utcnow(),
     )
     session.add(
@@ -380,3 +381,16 @@ async def import_toml(request: Request, session: SessionDep, file: UploadFile):
         message = "файл не в UTF-8" if isinstance(e, UnicodeDecodeError) else str(e)
         return render_settings(request, settings, import_error=message)
     return render_settings(request, settings, import_report=report)
+
+
+@app.post("/categories/{category_id}/delete")
+def delete_category(session: SessionDep, category_id: int):
+    """Удалить можно только пустую категорию: товары сначала удаляются или переносятся."""
+    category = session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    if category.items:
+        raise HTTPException(status_code=400, detail="В категории есть товары")
+    session.delete(category)
+    session.commit()
+    return RedirectResponse("/", status_code=303)

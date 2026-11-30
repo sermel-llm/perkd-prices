@@ -34,6 +34,12 @@
       <tr><td colspan="5" class="muted">Нет товаров</td></tr>
     {% endfor %}
   </table>
+  {% if not category.items %}
+    <form method="post" action="/categories/{{ category.id }}/delete" class="inline"
+          onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">
+      <button>Удалить категорию</button>
+    </form>
+  {% endif %}
   <form method="post" action="/items">
     <input type="hidden" name="category_id" value="{{ category.id }}">
     <input name="name" placeholder="Новый товар" required>

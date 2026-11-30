@@ -100,3 +100,27 @@ def test_parse_threshold_text():
     assert parse_threshold_text("10%") == (ThresholdType.PERCENT, 1000)
     assert parse_threshold_text("7,5%") == (ThresholdType.PERCENT, 750)
     assert parse_threshold_text("25000") == (ThresholdType.RUB, 2500000)
+
+
+def test_import_moves_item_to_new_category(session):
+    add_ssd(session)
+    text = f"""
+[[item]]
+name = "SSD"
+category = "Комплектующие ПК"
+sources = ["{KNS}", "{NIX}?utm_source=google"]
+"""
+    report = import_items(session, text)
+    assert (report.items_created, report.items_moved, report.sources_added) == (0, 1, 1)
+    assert report.warnings == []
+    item = session.query(Item).one()
+    assert item.category.name == "Комплектующие ПК"
+    assert sorted(s.url for s in item.sources) == sorted([KNS, NIX])
+
+
+def test_import_does_not_move_when_name_is_ambiguous(session):
+    add_ssd(session)
+    session.add(Item(name="SSD", category=Category(name="Ноутбуки")))
+    session.commit()
+    report = import_items(session, '[[item]]\nname = "SSD"\ncategory = "Третья"')
+    assert (report.items_created, report.items_moved) == (1, 0)
