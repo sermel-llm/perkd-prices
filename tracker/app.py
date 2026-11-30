@@ -23,9 +23,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
+from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.crawl as crawl_module
-from tracker import __version__, scheduler
+from tracker import __version__, auth, scheduler
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
@@ -68,6 +69,16 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Price tracker", lifespan=lifespan)
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+# Порядок важен: добавленный позже middleware — внешний. Сессия должна быть готова до guard.
+app.middleware("http")(auth.guard)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=auth.session_secret(),
+    session_cookie="tracker_session",
+    max_age=30 * 24 * 3600,  # 30 дней
+    same_site="lax",
+    https_only=get_settings().cookie_secure,
+)
 
 
 def get_session() -> Iterator[Session]:
@@ -163,6 +174,8 @@ AVAILABILITY_LABELS = {
     Availability.UNKNOWN: "наличие неизвестно",
 }
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
+templates.env.globals["auth_warning"] = auth.misconfigured
+templates.env.globals["login_required"] = auth.login_required
 
 
 def get_item(session: Session, item_id: int) -> Item:
@@ -445,3 +458,40 @@ def digest_now(request: Request, session: SessionDep):
     else:
         result = "Сводка поставлена в очередь и отправлена — проверьте чат."
     return render_settings(request, settings, telegram_result=result)
+
+
+def safe_next(target: str) -> str:
+    """Куда вернуться после входа: только свои страницы (не //evil.com и не https://...)."""
+    return target if target.startswith("/") and not target.startswith("//") else "/"
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    return templates.TemplateResponse(request, "login.html", {"next": safe_next(next)})
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login(
+    request: Request,
+    password: Annotated[str, Form()],
+    next: Annotated[str, Form()] = "/",
+):
+    ip = auth.client_ip(request)
+    context = {"next": safe_next(next)}
+    if auth.too_many_failures(ip):
+        context["error"] = "Слишком много неудачных попыток. Подождите 15 минут."
+        return templates.TemplateResponse(request, "login.html", context, status_code=429)
+    if not auth.check_password(password):
+        auth.record_failure(ip)
+        context["error"] = "Неверный пароль."
+        return templates.TemplateResponse(request, "login.html", context, status_code=401)
+    auth.reset_failures(ip)
+    request.session.clear()  # новая сессия после входа
+    request.session["user"] = "owner"
+    return RedirectResponse(safe_next(next), status_code=303)
+
+
+@app.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)

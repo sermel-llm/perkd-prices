@@ -20,4 +20,4 @@ def test_values_from_environment(monkeypatch):
 
     assert settings.database_path == Path("/tmp/test.db")
     assert settings.telegram_bot_token.get_secret_value() == "123:secret"
-    assert "secret" not in repr(settings)
+    assert "123:secret" not in repr(settings)

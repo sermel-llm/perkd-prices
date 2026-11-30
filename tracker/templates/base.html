@@ -21,8 +21,13 @@
 <body>
   <header>
     <h1><a href="/">Трекер цен</a></h1>
-    <nav><a href="/">Товары</a> · <a href="/settings">Настройки</a></nav>
+    <nav><a href="/">Товары</a> · <a href="/settings">Настройки</a>
+      {% if login_required() and request.session.get("user") %}
+        <form method="post" action="/logout" class="inline"><button>Выйти</button></form>
+      {% endif %}
+    </nav>
   </header>
+  {% if auth_warning() %}<p class="error">⚠️ {{ auth_warning() }}</p>{% endif %}
   <main>{% block content %}{% endblock %}</main>
 </body>
 </html>
