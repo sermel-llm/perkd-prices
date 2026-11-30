@@ -175,6 +175,7 @@ AVAILABILITY_LABELS = {
     Availability.UNKNOWN: "наличие неизвестно",
 }
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
+templates.env.globals["app_version"] = __version__
 templates.env.globals["auth_warning"] = auth.misconfigured
 templates.env.globals["login_required"] = auth.login_required
 

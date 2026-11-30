@@ -276,3 +276,9 @@ def test_telegram_test_button_without_token(client, monkeypatch):
         assert "не настроен" in page
     finally:
         get_settings.cache_clear()
+
+
+def test_version_in_footer(client):
+    from tracker import __version__
+
+    assert f"perkd-prices {__version__}" in client.get("/").text
