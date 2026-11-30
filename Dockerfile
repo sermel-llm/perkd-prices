@@ -21,11 +21,13 @@ COPY migrations ./migrations
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN pip install --no-deps . \
     && chmod 755 /usr/local/bin/entrypoint.sh \
-    && useradd --system --uid 1000 --home-dir /app --shell /usr/sbin/nologin app \
+    && groupadd --system --gid 1000 app \
+    && useradd --system --uid 1000 --gid 1000 --home-dir /app --shell /usr/sbin/nologin app \
     && mkdir -p /data/backups \
     && chown -R app:app /data
 
-USER app
+# Запуск от root только на мгновение: entrypoint выдаёт права на /data
+# (папку на сервере Docker мог создать от root) и сразу переключается на app
 VOLUME ["/data"]
 EXPOSE 8000
 
