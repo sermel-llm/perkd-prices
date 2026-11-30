@@ -166,3 +166,12 @@ def test_format_percent():
 
     assert format_percent(750) == "7,5"
     assert format_percent(1000) == "10"
+
+
+@respx.mock
+def test_item_page_has_chart(client):
+    assert "График появится" in client.get("/items/1").text
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    page = client.post("/items/1/sources", data={"url": KNS}).text
+    assert 'id="price-chart"' in page
+    assert client.get("/static/chart.umd.min.js").status_code == 200

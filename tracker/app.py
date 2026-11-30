@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -24,12 +25,13 @@ from tracker.models import (
     utcnow,
 )
 from tracker.parsers.base import parse_price
-from tracker.pricing import best_price, latest_point, threshold_price
+from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
 app = FastAPI(title="Price tracker")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 def get_session() -> Iterator[Session]:
@@ -107,7 +109,10 @@ def format_percent(hundredths: int) -> str:
 
 templates.env.filters["percent"] = format_percent
 templates.env.globals.update(
-    best_price=best_price, latest_point=latest_point, threshold_price=threshold_price
+    best_price=best_price,
+    chart_data=chart_data,
+    latest_point=latest_point,
+    threshold_price=threshold_price,
 )
 
 AVAILABILITY_LABELS = {
