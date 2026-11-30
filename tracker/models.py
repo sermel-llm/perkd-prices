@@ -5,12 +5,33 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from tracker.db import Base
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+class UtcDateTime(TypeDecorator):
+    """Время в UTC. SQLite не хранит часовой пояс, поэтому при чтении он добавляется заново.
+
+    Без этого прочитанное из БД время «без пояса» нельзя сравнить со свежим «с поясом».
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(UTC)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value
 
 
 def str_enum(enum_class: type[enum.StrEnum]) -> Enum:
@@ -61,7 +82,7 @@ class Item(Base):
     threshold_value: Mapped[int | None] = mapped_column(Integer)
     in_digest: Mapped[bool] = mapped_column(Boolean, default=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
 
     category: Mapped[Category] = relationship(back_populates="items")
     sources: Mapped[list["Source"]] = relationship(
@@ -82,7 +103,7 @@ class Source(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     fail_streak: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)
-    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
 
     item: Mapped[Item] = relationship(back_populates="sources")
     prices: Mapped[list["PricePoint"]] = relationship(
@@ -96,7 +117,7 @@ class PricePoint(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
-    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    checked_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
     regular_price: Mapped[int | None] = mapped_column(Integer)
     sale_price: Mapped[int | None] = mapped_column(Integer)
     # Фактическая цена: sale_price, если есть скидка, иначе regular_price

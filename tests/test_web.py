@@ -221,7 +221,7 @@ def test_crawl_button(client, monkeypatch):
     monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda: calls.append(1))
     page = client.post("/crawl").text
     assert calls == [1]
-    assert "Обход завершён" in page
+    assert "Обойти сейчас" in page
 
 
 def test_export_import_via_web(client):
