@@ -262,3 +262,17 @@ def test_add_source_cleans_url(client):
     respx.get(KNS).respond(200, text=KNS_HTML)
     page = client.post("/items/1/sources", data={"url": KNS + "?utm_source=google#top"}).text
     assert f'href="{KNS}"' in page
+
+
+def test_telegram_test_button_without_token(client, monkeypatch):
+    from tracker.settings import get_settings
+
+    monkeypatch.setenv("TRACKER_TELEGRAM_BOT_TOKEN", "")
+    get_settings.cache_clear()
+    try:
+        page = client.get("/settings").text
+        assert "Бот не настроен" in page
+        page = client.post("/settings/telegram-test").text
+        assert "не настроен" in page
+    finally:
+        get_settings.cache_clear()

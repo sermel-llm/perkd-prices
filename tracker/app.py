@@ -40,6 +40,7 @@ from tracker.models import (
     ThresholdType,
     utcnow,
 )
+from tracker.notify import telegram
 from tracker.parsers.base import parse_price
 from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
@@ -317,9 +318,11 @@ def render_settings(
     saved: bool = False,
     import_error: str | None = None,
     import_report=None,
+    telegram_result: str | None = None,
 ):
     context = {"s": settings, "error": error, "saved": saved}
     context |= {"import_error": import_error, "import_report": import_report}
+    context |= {"telegram_ok": telegram.is_configured(), "telegram_result": telegram_result}
     status = 400 if error or import_error else 200
     return templates.TemplateResponse(request, "settings.html", context, status_code=status)
 
@@ -413,3 +416,15 @@ def delete_category(session: SessionDep, category_id: int):
     session.delete(category)
     session.commit()
     return RedirectResponse("/", status_code=303)
+
+
+@app.post("/settings/telegram-test", response_class=HTMLResponse)
+def telegram_test(request: Request, session: SessionDep):
+    settings = get_app_settings(session)
+    try:
+        telegram.send_message("✅ Проверка связи: трекер цен может писать в этот чат.")
+    except telegram.TelegramError as e:
+        return render_settings(request, settings, telegram_result=f"⚠️ {e}")
+    return render_settings(
+        request, settings, telegram_result="Сообщение отправлено — проверьте чат."
+    )

@@ -31,6 +31,18 @@
   <p><button>Сохранить</button></p>
 </form>
 
+<h3 id="telegram">Telegram</h3>
+{% if telegram_ok %}
+  <p class="good">Бот настроен (токен и chat id заданы в .env).</p>
+{% else %}
+  <p class="error">⚠️ Бот не настроен: в .env нет TRACKER_TELEGRAM_BOT_TOKEN или TRACKER_TELEGRAM_CHAT_ID.
+    После правки .env перезапустите сервис.</p>
+{% endif %}
+{% if telegram_result %}<p {% if telegram_result.startswith("⚠️") %}class="error"{% else %}class="good"{% endif %}>{{ telegram_result }}</p>{% endif %}
+<form method="post" action="/settings/telegram-test">
+  <button {% if not telegram_ok %}disabled{% endif %}>Отправить тестовое сообщение</button>
+</form>
+
 <h3 id="toml">Экспорт и импорт товаров</h3>
 <p class="muted">Файл TOML: товары, категории, пороги и ссылки (без истории цен).
   Импорт добавляет новое и обновляет пороги, ничего не удаляет.</p>
