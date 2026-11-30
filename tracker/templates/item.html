@@ -63,44 +63,62 @@
   {% endfor %}
 </table>
 
-<h3>График</h3>
+<h3>Динамика цены по рынку</h3>
 {% set chart = chart_data(item) %}
-{% if chart.datasets | selectattr("data") | list %}
+{% if chart.days %}
+  <p class="muted">Самая низкая цена за день среди всех магазинов; подпись — где она была.</p>
   <canvas id="price-chart" height="110"></canvas>
   <script src="/static/chart.umd.min.js"></script>
   <script>
     const chart = {{ chart | tojson }};
-    const fmt = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
     const rub = (v) => v.toLocaleString("ru-RU") + " ₽";
-    const palette = ["#2563eb", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#65a30d"];
-    const datasets = chart.datasets.map((d, i) => ({
-      ...d, stepped: true, pointRadius: 3, borderWidth: 2, order: 0,
-      borderColor: palette[i % palette.length], backgroundColor: palette[i % palette.length],
-    }));
-    const xs = datasets.flatMap((d) => d.data.map((p) => p.x));
-    const line = (label, y, color) => ({
-      label, borderColor: color, backgroundColor: color, borderDash: [6, 4], pointRadius: 0,
-      borderWidth: 1.5, order: 1,  // пунктиры под линиями магазинов
-      data: [{ x: Math.min(...xs), y }, { x: Math.max(...xs), y }],
+    const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
+    const labels = chart.days.map((d) => day(d.date));
+    const flat = (y) => labels.map(() => y);
+    const datasets = [{
+      label: "минимум за день",
+      data: chart.days.map((d) => d.price),
+      borderColor: "#2563eb", backgroundColor: "#2563eb", borderWidth: 2,
+      pointRadius: 4, tension: 0.2, order: 0,
+    }];
+    const ref = (label, y, color) => ({
+      label, data: flat(y), borderColor: color, backgroundColor: color,
+      borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, order: 1,
     });
-    if (chart.threshold) datasets.push(line("порог", chart.threshold, "#1b7a2e"));
-    if (chart.baseline) datasets.push(line("базовая", chart.baseline, "#999"));
+    if (chart.threshold) datasets.push(ref("порог", chart.threshold, "#1b7a2e"));
+    if (chart.baseline) datasets.push(ref("базовая", chart.baseline, "#999"));
+
+    // Подпись магазина над каждой точкой (если точек немного, чтобы не было каши)
+    const storeLabels = {
+      id: "storeLabels",
+      afterDatasetsDraw(c) {
+        if (chart.days.length > 31) return;
+        const meta = c.getDatasetMeta(0);
+        const ctx = c.ctx;
+        ctx.save();
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#555";
+        ctx.textAlign = "center";
+        meta.data.forEach((pt, i) => ctx.fillText(chart.days[i].store, pt.x, pt.y - 10));
+        ctx.restore();
+      },
+    };
+
     new Chart(document.getElementById("price-chart"), {
       type: "line",
-      data: { datasets },
+      data: { labels, datasets },
+      plugins: [storeLabels],
       options: {
-        parsing: true,
-        scales: {
-          x: { type: "linear", ticks: { callback: (v) => fmt.format(new Date(v)) } },
-          y: { ticks: { callback: rub } },
-        },
+        layout: { padding: { top: 16 } },
+        scales: { y: { ticks: { callback: rub }, grace: "5%" } },
         plugins: {
           tooltip: {
             callbacks: {
-              title: (items) => fmt.format(new Date(items[0].parsed.x)),
-              label: (ctx) => `${ctx.dataset.label}: ${rub(ctx.parsed.y)}`,
+              label: (ctx) => {
+                if (ctx.datasetIndex !== 0) return `${ctx.dataset.label}: ${rub(ctx.parsed.y)}`;
+                const d = chart.days[ctx.dataIndex];
+                return `${rub(d.price)} — ${d.store}` + (d.in_stock ? "" : " (нет в наличии)");
+              },
             },
           },
         },

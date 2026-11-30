@@ -1,7 +1,9 @@
 """Расчёты по ценам: последняя точка источника, лучшая цена товара, порог."""
 
+from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
 
@@ -50,29 +52,49 @@ def threshold_price(item: Item) -> int | None:
     return round(raw / 100) * 100  # до целых рублей: копейки в пороге не нужны
 
 
-def chart_data(item: Item) -> dict:
-    """Данные для графика: линия на каждый источник (в рублях), порог и базовая цена."""
-    datasets = []
+def daily_minimums(item: Item, timezone: str) -> list[dict]:
+    """Минимальная цена товара «по рынку» за каждый день (местное время) и где она была.
+
+    Учитываются все удачные проверки всех включённых источников за день; если в какой-то
+    день товара нигде не было в наличии — берётся минимум среди всех (с пометкой).
+    Подозрительные точки не участвуют.
+    """
+    tz = ZoneInfo(timezone)
+    by_day: dict[date, list[tuple[PricePoint, Source]]] = defaultdict(list)
     for source in item.sources:
-        good = [p for p in source.prices if p.error is None and p.effective_price]
-        points = sorted((p for p in good if not p.suspicious), key=lambda p: p.checked_at)
-        datasets.append(
+        if not source.enabled:
+            continue
+        for point in source.prices:
+            if point.error is None and point.effective_price and not point.suspicious:
+                by_day[_local_date(point.checked_at, tz)].append((point, source))
+
+    result = []
+    for day in sorted(by_day):
+        entries = by_day[day]
+        in_stock = [e for e in entries if e[0].availability == Availability.IN_STOCK]
+        point, source = min(in_stock or entries, key=lambda e: e[0].effective_price)
+        result.append(
             {
-                "label": source.domain,
-                "data": [
-                    {"x": _timestamp_ms(p.checked_at), "y": p.effective_price / 100} for p in points
-                ],
+                "date": day.isoformat(),
+                "price": point.effective_price / 100,
+                "store": source.domain,
+                "in_stock": bool(in_stock),
             }
         )
+    return result
+
+
+def chart_data(item: Item, timezone: str) -> dict:
+    """Данные для графика: дневной минимум по рынку, порог и базовая цена (в рублях)."""
     limit = threshold_price(item)
     return {
-        "datasets": datasets,
+        "days": daily_minimums(item, timezone),
         "threshold": limit / 100 if limit else None,
         "baseline": item.baseline_price / 100 if item.baseline_price else None,
     }
 
 
-def _timestamp_ms(moment: datetime) -> int:
-    if moment.tzinfo is None:  # SQLite возвращает время без пояса; в БД всегда UTC
+def _local_date(moment: datetime, tz: ZoneInfo) -> date:
+    if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
-    return int(moment.timestamp() * 1000)
+    return moment.astimezone(tz).date()

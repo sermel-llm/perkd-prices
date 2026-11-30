@@ -1,7 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
 from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
-from tracker.pricing import best_price, chart_data, latest_point, threshold_price
+from tracker.pricing import (
+    best_price,
+    chart_data,
+    daily_minimums,
+    latest_point,
+    threshold_price,
+)
 
 T0 = datetime(2026, 11, 30, tzinfo=UTC)
 IN, OUT = Availability.IN_STOCK, Availability.OUT_OF_STOCK
@@ -58,6 +64,36 @@ def test_threshold_rub_and_percent():
     assert threshold_price(item) is None
 
 
+def test_daily_minimums_across_stores():
+    # 21:30 UTC = 00:30 МСК следующего дня: день считается по московскому времени
+    def at(price, hour, availability=IN, **kw):
+        return PricePoint(
+            effective_price=price,
+            checked_at=datetime(2026, 11, 30, hour, 30, tzinfo=UTC),
+            availability=availability,
+            **kw,
+        )
+
+    item = Item(
+        sources=[
+            source("a.ru", at(2800000, 10), at(2700000, 21)),
+            source("b.ru", at(2750000, 12), at(2000000, 13, suspicious=True)),
+            source("c.ru", at(2500000, 11, availability=OUT)),
+        ]
+    )
+    days = daily_minimums(item, "Europe/Moscow")
+    assert days == [
+        {"date": "2026-11-30", "price": 27500.0, "store": "b.ru", "in_stock": True},
+        {"date": "2026-12-01", "price": 27000.0, "store": "a.ru", "in_stock": True},
+    ]
+
+
+def test_daily_minimum_falls_back_to_out_of_stock():
+    item = Item(sources=[source("c.ru", point(2500000, availability=OUT))])
+    [day] = daily_minimums(item, "Europe/Moscow")
+    assert (day["price"], day["in_stock"]) == (25000.0, False)
+
+
 def test_chart_data():
     item = Item(
         baseline_price=10000,
@@ -65,9 +101,8 @@ def test_chart_data():
         threshold_value=9000,
         sources=[source("a.ru", point(9500, 1), point(10000, 0), point(None, 2, error="капча"))],
     )
-    data = chart_data(item)
+    data = chart_data(item, "Europe/Moscow")
     assert data["threshold"] == 90
     assert data["baseline"] == 100
-    [line] = data["datasets"]
-    assert line["label"] == "a.ru"
-    assert [p["y"] for p in line["data"]] == [100, 95]  # по времени, без ошибочной точки
+    [day] = data["days"]  # обе точки в один день → минимум 95 ₽
+    assert (day["price"], day["store"]) == (95, "a.ru")

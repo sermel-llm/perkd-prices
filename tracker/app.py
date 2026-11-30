@@ -145,7 +145,7 @@ def format_percent(hundredths: int) -> str:
 templates.env.filters["percent"] = format_percent
 templates.env.globals.update(
     best_price=best_price,
-    chart_data=chart_data,
+    chart_data=lambda item: chart_data(item, get_settings().timezone),
     latest_point=latest_point,
     threshold_price=threshold_price,
 )
