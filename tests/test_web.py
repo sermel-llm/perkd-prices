@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import pytest
+import respx
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from tracker.app import app, get_session
+from tracker.app import app, format_rub, get_session
 from tracker.db import Base, make_engine
 from tracker.models import Category, Item
 
@@ -49,3 +52,72 @@ def test_create_item(client):
 
 def test_empty_name_rejected(client):
     assert client.post("/categories", data={"name": ""}).status_code == 422
+
+
+def test_item_page(client):
+    response = client.get("/items/1")
+    assert response.status_code == 200
+    assert "SSD Samsung 9100 Pro" in response.text
+    assert "Накопители" in response.text
+
+
+def test_item_not_found(client):
+    assert client.get("/items/999").status_code == 404
+
+
+def test_delete_item(client):
+    response = client.post("/items/1/delete")
+    assert "SSD Samsung 9100 Pro" not in response.text
+    assert client.get("/items/1").status_code == 404
+
+
+KNS = "https://www.kns.ru/product/ssd/"
+KNS_HTML = (Path(__file__).parent / "fixtures" / "kns_1.html").read_text(encoding="utf-8")
+
+
+@respx.mock
+def test_add_source_scans_and_sets_baseline(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert response.status_code == 200
+    page = response.text
+    assert "kns.ru" in page
+    assert "36 518 ₽" in page  # обычная цена зачёркнута
+    assert "33 198 ₽" in page  # цена со скидкой — она же базовая
+    assert "в наличии" in page
+
+
+@respx.mock
+def test_add_source_failure_is_not_saved(client):
+    respx.get(KNS).respond(403)
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert response.status_code == 400
+    assert "HTTP 403" in response.text
+    assert "Пока нет источников" in response.text
+
+
+@respx.mock
+def test_duplicate_source_rejected(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    response = client.post("/items/1/sources", data={"url": KNS})
+    assert "уже добавлена" in response.text
+
+
+def test_bad_url_rejected(client):
+    response = client.post("/items/1/sources", data={"url": "kns.ru/x"})
+    assert "http://" in response.text
+
+
+@respx.mock
+def test_delete_source(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    response = client.post("/sources/1/delete")
+    assert "Пока нет источников" in response.text
+
+
+def test_format_rub():
+    assert format_rub(1299000) == "12 990 ₽"
+    assert format_rub(129950) == "1 299,50 ₽"
+    assert format_rub(None) == "—"

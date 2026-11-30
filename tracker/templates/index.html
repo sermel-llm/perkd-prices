@@ -5,7 +5,7 @@
   <table>
     <tr><th>Товар</th><th>Источников</th></tr>
     {% for item in category.items if not item.archived %}
-      <tr><td>{{ item.name }}</td><td>{{ item.sources | length }}</td></tr>
+      <tr><td><a href="/items/{{ item.id }}">{{ item.name }}</a></td><td>{{ item.sources | length }}</td></tr>
     {% else %}
       <tr><td colspan="2" class="muted">Нет товаров</td></tr>
     {% endfor %}

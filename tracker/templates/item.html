@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} — Трекер цен{% endblock %}
+{% block content %}
+<p><a href="/">← Все товары</a> · {{ item.category.name }}</p>
+<h2>{{ item.name }}</h2>
+<p>Базовая цена (при добавлении): <strong>{{ item.baseline_price | rub }}</strong></p>
+
+<h3>Источники</h3>
+<table>
+  <tr><th>Магазин</th><th>Цена</th><th>Наличие</th><th>Проверено</th><th></th></tr>
+  {% for source in item.sources %}
+    {% set last = source.prices | sort(attribute="checked_at") | last %}
+    <tr>
+      <td>
+        <a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
+        {% if source.last_error %}
+          <span class="error" title="{{ source.last_error }}">⚠️ {{ source.last_error }}</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if last and last.sale_price %}
+          <s class="muted">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
+        {% elif last %}
+          {{ last.regular_price | rub }}
+        {% else %}—{% endif %}
+      </td>
+      <td>{{ availability_labels[last.availability] if last else "—" }}</td>
+      <td class="muted">
+        {{ source.last_success_at.strftime("%d.%m %H:%M") if source.last_success_at else "—" }} UTC
+      </td>
+      <td>
+        <form method="post" action="/sources/{{ source.id }}/delete"
+              onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
+          <button>Удалить</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Пока нет источников.</td></tr>
+  {% endfor %}
+</table>
+
+<h3>Добавить источник</h3>
+<p class="muted">Ссылка сразу проверяется: сохраняется, только если цена нашлась.</p>
+{% if error %}<p class="error">⚠️ Не удалось добавить: {{ error }}</p>{% endif %}
+<form method="post" action="/items/{{ item.id }}/sources">
+  <input name="url" type="url" value="{{ url }}" placeholder="https://..." required size="60">
+  <button>Проверить и добавить</button>
+</form>
+
+<h3>Опасная зона</h3>
+<form method="post" action="/items/{{ item.id }}/delete"
+      onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">
+  <button>Удалить товар</button>
+</form>
+{% endblock %}
