@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Настройки — Трекер цен{% endblock %}
+{% block content %}
+<h2>Настройки</h2>
+{% if saved %}<p class="good">Сохранено.</p>{% endif %}
+{% if error %}<p class="error">⚠️ {{ error }}</p>{% endif %}
+<form method="post" action="/settings" class="settings">
+  <h3>Расписание (московское время)</h3>
+  <label>Обходы магазинов
+    <input name="crawl_times" value="{{ s.crawl_times }}" size="30" required>
+  </label>
+  <label>Сводка в Telegram
+    <input name="digest_times" value="{{ s.digest_times }}" size="30" required>
+  </label>
+  <p class="muted">Несколько значений — через запятую: 08:00, 14:00, 20:00.</p>
+
+  <h3>Уведомления</h3>
+  <label>Тихие часы с <input name="quiet_start" value="{{ s.quiet_start }}" size="5" required>
+    до <input name="quiet_end" value="{{ s.quiet_end }}" size="5" required></label>
+  <p class="muted">Срочные сообщения (новый минимум) в это время откладываются до конца тихих часов.</p>
+  <label><input type="checkbox" name="digest_only_changes" value="true" {% if s.digest_only_changes %}checked{% endif %}>
+    В сводке только товары с изменениями (иначе — все товары, отмеченные «в сводке»)</label>
+  <label><input type="checkbox" name="heartbeat" value="true" {% if s.heartbeat %}checked{% endif %}>
+    Ежедневное сообщение «трекер работает», даже если событий нет</label>
+
+  <h3>Claude</h3>
+  <label>Вызовов в день, когда парсер не справился
+    <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}">
+  </label>
+
+  <p><button>Сохранить</button></p>
+</form>
+{% endblock %}
