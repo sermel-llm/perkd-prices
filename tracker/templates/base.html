@@ -15,6 +15,7 @@
     form.toolbar { margin: 12px 0; }
     details.report { margin: 8px 0 16px; }
     form.inline { display: inline-block; margin-right: 8px; }
+    footer { margin: 32px 0 16px; border-top: 1px solid #eee; padding-top: 8px; }
     form.settings label { display: block; margin: 8px 0; }
   </style>
 </head>
@@ -29,5 +30,6 @@
   </header>
   {% if auth_warning() %}<p class="error">⚠️ {{ auth_warning() }}</p>{% endif %}
   <main>{% block content %}{% endblock %}</main>
+  <footer class="muted"><small>perkd-prices {{ app_version }}</small></footer>
 </body>
 </html>
