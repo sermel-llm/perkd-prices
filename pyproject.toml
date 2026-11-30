@@ -17,6 +17,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "tomli-w>=1.0",
     "itsdangerous>=2.1",
+    "pyrage>=1.2",
 ]
 
 [project.scripts]

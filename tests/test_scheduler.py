@@ -14,10 +14,10 @@ def running():
 
 def test_jobs_follow_settings(running):
     ids = sorted(job.id for job in scheduler._scheduler.get_jobs())
-    assert ids == ["crawl-08:00", "crawl-20:00", "digest-20:30", "flush"]
+    assert ids == ["backup", "crawl-08:00", "crawl-20:00", "digest-20:30", "flush"]
     scheduler.set_times(["09:30"], ["21:00"])
     ids = sorted(job.id for job in scheduler._scheduler.get_jobs())
-    assert ids == ["crawl-09:30", "digest-21:00", "flush"]
+    assert ids == ["backup", "crawl-09:30", "digest-21:00", "flush"]
     assert scheduler.next_digest().hour == 21
     nxt = scheduler.next_crawl()
     assert isinstance(nxt, datetime)

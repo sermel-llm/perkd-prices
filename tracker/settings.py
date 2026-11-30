@@ -27,8 +27,21 @@ class Settings(BaseSettings):
     # Cookie только по HTTPS. false — только для локальной разработки по http
     cookie_secure: bool = True
 
+    # Бэкап: публичный ключ age (age1...) — копии шифруются; без него — не шифруются
+    backup_age_recipient: str | None = None
+    # Приватный git-репозиторий для копий (только зашифрованных), например
+    # git@github.com:me/price-tracker-data.git; ключ доступа — backup_ssh_key
+    backup_git_remote: str | None = None
+    backup_ssh_key: Path | None = None
+    # Сколько ежедневных копий хранить рядом с базой
+    backup_keep: int = 14
+
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.database_path.parent / "backups"
 
     @property
     def database_url(self) -> str:
