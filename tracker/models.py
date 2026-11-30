@@ -113,3 +113,23 @@ class PricePoint(Base):
     suspicious: Mapped[bool] = mapped_column(Boolean, default=False)
 
     source: Mapped[Source] = relationship(back_populates="prices")
+
+
+class AppSettings(Base):
+    """Глобальные настройки: одна строка с id=1, меняются на странице «Настройки»."""
+
+    __tablename__ = "app_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Время обходов и сводок по местному времени, через запятую: «08:00, 14:00, 20:00»
+    crawl_times: Mapped[str] = mapped_column(String(200), default="08:00, 14:00, 20:00")
+    digest_times: Mapped[str] = mapped_column(String(200), default="20:30")
+    # Тихие часы: срочные сообщения откладываются до их окончания
+    quiet_start: Mapped[str] = mapped_column(String(5), default="23:00")
+    quiet_end: Mapped[str] = mapped_column(String(5), default="08:00")
+    # Содержание сводки: все товары или только те, где что-то изменилось
+    digest_only_changes: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Ежедневное «я жив», даже если событий нет
+    heartbeat: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Сколько раз в день можно звать Claude, когда парсер не справился
+    llm_daily_limit: Mapped[int] = mapped_column(Integer, default=20)

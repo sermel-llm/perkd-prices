@@ -1,6 +1,7 @@
 """Расчёты по ценам: последняя точка источника, лучшая цена товара, порог."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
 
@@ -47,3 +48,31 @@ def threshold_price(item: Item) -> int | None:
         return None
     raw = item.baseline_price * (10000 - item.threshold_value) / 10000
     return round(raw / 100) * 100  # до целых рублей: копейки в пороге не нужны
+
+
+def chart_data(item: Item) -> dict:
+    """Данные для графика: линия на каждый источник (в рублях), порог и базовая цена."""
+    datasets = []
+    for source in item.sources:
+        good = [p for p in source.prices if p.error is None and p.effective_price]
+        points = sorted((p for p in good if not p.suspicious), key=lambda p: p.checked_at)
+        datasets.append(
+            {
+                "label": source.domain,
+                "data": [
+                    {"x": _timestamp_ms(p.checked_at), "y": p.effective_price / 100} for p in points
+                ],
+            }
+        )
+    limit = threshold_price(item)
+    return {
+        "datasets": datasets,
+        "threshold": limit / 100 if limit else None,
+        "baseline": item.baseline_price / 100 if item.baseline_price else None,
+    }
+
+
+def _timestamp_ms(moment: datetime) -> int:
+    if moment.tzinfo is None:  # SQLite возвращает время без пояса; в БД всегда UTC
+        moment = moment.replace(tzinfo=UTC)
+    return int(moment.timestamp() * 1000)

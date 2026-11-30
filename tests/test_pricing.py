@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
-from tracker.pricing import best_price, latest_point, threshold_price
+from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 
 T0 = datetime(2026, 11, 30, tzinfo=UTC)
 IN, OUT = Availability.IN_STOCK, Availability.OUT_OF_STOCK
@@ -56,3 +56,18 @@ def test_threshold_rub_and_percent():
     assert threshold_price(item) == 2397100  # −10% от 26 634 ₽ = 23 970,60 → 23 971 ₽
     item.baseline_price = None
     assert threshold_price(item) is None
+
+
+def test_chart_data():
+    item = Item(
+        baseline_price=10000,
+        threshold_type=ThresholdType.RUB,
+        threshold_value=9000,
+        sources=[source("a.ru", point(9500, 1), point(10000, 0), point(None, 2, error="капча"))],
+    )
+    data = chart_data(item)
+    assert data["threshold"] == 90
+    assert data["baseline"] == 100
+    [line] = data["datasets"]
+    assert line["label"] == "a.ru"
+    assert [p["y"] for p in line["data"]] == [100, 95]  # по времени, без ошибочной точки

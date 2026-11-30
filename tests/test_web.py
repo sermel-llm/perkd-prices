@@ -166,3 +166,59 @@ def test_format_percent():
 
     assert format_percent(750) == "7,5"
     assert format_percent(1000) == "10"
+
+
+@respx.mock
+def test_item_page_has_chart(client):
+    assert "График появится" in client.get("/items/1").text
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    page = client.post("/items/1/sources", data={"url": KNS}).text
+    assert 'id="price-chart"' in page
+    assert client.get("/static/chart.umd.min.js").status_code == 200
+
+
+SETTINGS_FORM = {
+    "crawl_times": "8:00, 20:00,14:00",
+    "digest_times": "20:30",
+    "quiet_start": "23:00",
+    "quiet_end": "08:00",
+    "llm_daily_limit": "5",
+    "heartbeat": "true",
+}
+
+
+def test_settings_defaults(client):
+    page = client.get("/settings").text
+    assert 'value="08:00, 14:00, 20:00"' in page
+    assert 'value="20"' in page
+
+
+def test_settings_save_normalizes_times(client):
+    page = client.post("/settings", data=SETTINGS_FORM).text
+    assert "Сохранено" in page
+    assert 'value="08:00, 14:00, 20:00"' in page
+    assert 'value="5"' in page
+    assert page.count("checked") == 1  # heartbeat включён, «только изменения» — нет
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("crawl_times", "25:00", "время обходов"),
+        ("digest_times", "вечером", "время сводки"),
+        ("quiet_start", "23:00, 01:00", "тихие часы"),
+    ],
+)
+def test_settings_validation(client, field, value, message):
+    response = client.post("/settings", data={**SETTINGS_FORM, field: value})
+    assert response.status_code == 400
+    assert message in response.text
+    assert 'value="08:00, 14:00, 20:00"' in client.get("/settings").text  # ничего не сохранилось
+
+
+def test_crawl_button(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda: calls.append(1))
+    page = client.post("/crawl").text
+    assert calls == [1]
+    assert "Обход завершён" in page

@@ -63,6 +63,54 @@
   {% endfor %}
 </table>
 
+<h3>График</h3>
+{% set chart = chart_data(item) %}
+{% if chart.datasets | selectattr("data") | list %}
+  <canvas id="price-chart" height="110"></canvas>
+  <script src="/static/chart.umd.min.js"></script>
+  <script>
+    const chart = {{ chart | tojson }};
+    const fmt = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    });
+    const rub = (v) => v.toLocaleString("ru-RU") + " ₽";
+    const palette = ["#2563eb", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#65a30d"];
+    const datasets = chart.datasets.map((d, i) => ({
+      ...d, stepped: true, pointRadius: 3, borderWidth: 2, order: 0,
+      borderColor: palette[i % palette.length], backgroundColor: palette[i % palette.length],
+    }));
+    const xs = datasets.flatMap((d) => d.data.map((p) => p.x));
+    const line = (label, y, color) => ({
+      label, borderColor: color, backgroundColor: color, borderDash: [6, 4], pointRadius: 0,
+      borderWidth: 1.5, order: 1,  // пунктиры под линиями магазинов
+      data: [{ x: Math.min(...xs), y }, { x: Math.max(...xs), y }],
+    });
+    if (chart.threshold) datasets.push(line("порог", chart.threshold, "#1b7a2e"));
+    if (chart.baseline) datasets.push(line("базовая", chart.baseline, "#999"));
+    new Chart(document.getElementById("price-chart"), {
+      type: "line",
+      data: { datasets },
+      options: {
+        parsing: true,
+        scales: {
+          x: { type: "linear", ticks: { callback: (v) => fmt.format(new Date(v)) } },
+          y: { ticks: { callback: rub } },
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              title: (items) => fmt.format(new Date(items[0].parsed.x)),
+              label: (ctx) => `${ctx.dataset.label}: ${rub(ctx.parsed.y)}`,
+            },
+          },
+        },
+      },
+    });
+  </script>
+{% else %}
+  <p class="muted">График появится после первых проверок цены.</p>
+{% endif %}
+
 <h3>Добавить источник</h3>
 <p class="muted">Ссылка сразу проверяется: сохраняется, только если цена нашлась.</p>
 {% if error %}<p class="error">⚠️ Не удалось добавить: {{ error }}</p>{% endif %}

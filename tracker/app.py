@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -5,16 +6,20 @@ from typing import Annotated
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from tracker import __version__
 from tracker.check import check_source
+from tracker.crawl import crawl_all
+from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
 from tracker.models import (
+    AppSettings,
     Availability,
     Category,
     Item,
@@ -24,12 +29,13 @@ from tracker.models import (
     utcnow,
 )
 from tracker.parsers.base import parse_price
-from tracker.pricing import best_price, latest_point, threshold_price
+from tracker.pricing import best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
 app = FastAPI(title="Price tracker")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 def get_session() -> Iterator[Session]:
@@ -46,13 +52,15 @@ def health():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, session: SessionDep):
+def index(request: Request, session: SessionDep, crawl: str = ""):
     categories = session.scalars(
         select(Category)
         .options(selectinload(Category.items).selectinload(Item.sources))
         .order_by(Category.name)
     ).all()
-    return templates.TemplateResponse(request, "index.html", {"categories": categories})
+    context = {"categories": categories, "crawl_started": crawl == "started"}
+    context["crawl_running"] = is_crawl_running()
+    return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.post("/categories")
@@ -107,7 +115,10 @@ def format_percent(hundredths: int) -> str:
 
 templates.env.filters["percent"] = format_percent
 templates.env.globals.update(
-    best_price=best_price, latest_point=latest_point, threshold_price=threshold_price
+    best_price=best_price,
+    chart_data=chart_data,
+    latest_point=latest_point,
+    threshold_price=threshold_price,
 )
 
 AVAILABILITY_LABELS = {
@@ -240,3 +251,93 @@ def update_item_settings(
     item.threshold_type, item.threshold_value, item.in_digest = kind, value, in_digest
     session.commit()
     return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+def get_app_settings(session: Session) -> AppSettings:
+    """Единственная строка настроек; создаётся со значениями по умолчанию при первом обращении."""
+    settings = session.get(AppSettings, 1)
+    if settings is None:
+        settings = AppSettings(id=1)
+        session.add(settings)
+        session.commit()
+    return settings
+
+
+_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def parse_times(text: str) -> list[str] | None:
+    """«8:00, 14:00,20:00» → ['08:00', '14:00', '20:00']; None, если формат неверный."""
+    times = []
+    for part in text.replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if len(part) == 4 and part[1] == ":":
+            part = "0" + part
+        if not _TIME.match(part):
+            return None
+        times.append(part)
+    return sorted(set(times)) or None
+
+
+def render_settings(request: Request, settings: AppSettings, error: str | None = None, saved=False):
+    return templates.TemplateResponse(
+        request,
+        "settings.html",
+        {"s": settings, "error": error, "saved": saved},
+        status_code=400 if error else 200,
+    )
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, session: SessionDep, saved: bool = False):
+    return render_settings(request, get_app_settings(session), saved=saved)
+
+
+@app.post("/settings", response_class=HTMLResponse)
+def save_settings(
+    request: Request,
+    session: SessionDep,
+    crawl_times: Annotated[str, Form()],
+    digest_times: Annotated[str, Form()],
+    quiet_start: Annotated[str, Form()],
+    quiet_end: Annotated[str, Form()],
+    llm_daily_limit: Annotated[int, Form(ge=0, le=1000)],
+    digest_only_changes: Annotated[bool, Form()] = False,
+    heartbeat: Annotated[bool, Form()] = False,
+):
+    settings = get_app_settings(session)
+    crawl, digest = parse_times(crawl_times), parse_times(digest_times)
+    quiet = parse_times(quiet_start), parse_times(quiet_end)
+    error = None
+    if crawl is None:
+        error = "время обходов: формат ЧЧ:ММ через запятую, например 08:00, 14:00, 20:00"
+    elif digest is None:
+        error = "время сводки: формат ЧЧ:ММ через запятую, например 20:30"
+    elif None in quiet or len(quiet[0]) != 1 or len(quiet[1]) != 1:
+        error = "тихие часы: одно время начала и одно время конца, например 23:00 и 08:00"
+    if error:
+        session.rollback()
+        return render_settings(request, settings, error)
+    settings.crawl_times = ", ".join(crawl)
+    settings.digest_times = ", ".join(digest)
+    settings.quiet_start, settings.quiet_end = quiet[0][0], quiet[1][0]
+    settings.llm_daily_limit = llm_daily_limit
+    settings.digest_only_changes = digest_only_changes
+    settings.heartbeat = heartbeat
+    session.commit()
+    return RedirectResponse("/settings?saved=true", status_code=303)
+
+
+def run_crawl_in_background() -> None:
+    with SessionLocal() as session:
+        crawl_all(session)
+
+
+@app.post("/crawl")
+def crawl_now(background: BackgroundTasks):
+    """Запустить обход сейчас. Работает в фоне: страница не ждёт ~1 минуту."""
+    if not is_crawl_running():
+        background.add_task(run_crawl_in_background)
+    return RedirectResponse("/?crawl=started", status_code=303)
