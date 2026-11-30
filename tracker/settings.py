@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,6 +17,15 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Moscow"
     # Обходы по расписанию; выключается, например, для второго экземпляра приложения
     scheduler_enabled: bool = True
+
+    # Вход в интерфейс. internal — свой пароль; proxy — вход обеспечивает общий прокси perkd
+    auth: Literal["internal", "proxy"] = "internal"
+    # argon2-хэш пароля: сгенерировать командой `tracker hash-password`
+    password_hash: SecretStr | None = None
+    # Секрет подписи cookie сессии (длинная случайная строка); без него сессии живут до перезапуска
+    secret_key: SecretStr | None = None
+    # Cookie только по HTTPS. false — только для локальной разработки по http
+    cookie_secure: bool = True
 
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None

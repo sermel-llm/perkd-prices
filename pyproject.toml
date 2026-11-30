@@ -16,7 +16,11 @@ dependencies = [
     "pydantic-settings>=2.4",
     "argon2-cffi>=23.1",
     "tomli-w>=1.0",
+    "itsdangerous>=2.1",
 ]
+
+[project.scripts]
+tracker = "tracker.cli:main"
 
 [project.optional-dependencies]
 dev = [
