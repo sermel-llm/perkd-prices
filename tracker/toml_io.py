@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from tracker.models import Category, Item, Source, ThresholdType
 from tracker.parsers.base import parse_price
+from tracker.urls import clean_url, domain_of
 
 
 def _format_threshold(item: Item) -> str | None:
@@ -72,6 +73,7 @@ def parse_threshold_text(text: str) -> tuple[ThresholdType, int]:
 class ImportReport:
     items_created: int = 0
     items_updated: int = 0
+    items_moved: int = 0
     sources_added: int = 0
     warnings: list[str] = field(default_factory=list)
 
@@ -79,7 +81,9 @@ class ImportReport:
 def import_items(session: Session, text: str) -> ImportReport:
     """Добавляет новые товары и источники, обновляет порог у существующих.
 
-    Ничего не удаляет. Товар ищется по паре «категория + название».
+    Ничего не удаляет. Товар ищется по паре «категория + название»; если в этой
+    категории его нет, но товар с таким названием ровно один — он переносится
+    в категорию из файла (так файл позволяет переименовать категорию).
     Ошибка формата — ValueError, и в БД ничего не меняется.
     """
     try:
@@ -106,12 +110,13 @@ def import_items(session: Session, text: str) -> ImportReport:
         if category is None:
             category = categories[category_name] = Category(name=category_name)
             session.add(category)
-        item = (
-            session.scalar(select(Item).where(Item.name == name, Item.category == category))
-            if category.id
-            else None
-        )
-        if item is None:
+        same_name = session.scalars(select(Item).where(Item.name == name)).all()
+        item = next((i for i in same_name if i.category is category), None)
+        if item is None and len(same_name) == 1:
+            item = same_name[0]
+            item.category = category
+            report.items_moved += 1
+        elif item is None:
             item = Item(name=name, category=category)
             session.add(item)
             report.items_created += 1
@@ -126,7 +131,7 @@ def import_items(session: Session, text: str) -> ImportReport:
             item.in_digest = bool(entry["in_digest"])
 
         for url in entry.get("sources", []):
-            url = str(url).strip()
+            url = clean_url(str(url))
             if urlparse(url).scheme not in ("http", "https"):
                 report.warnings.append(f"{name}: пропущена ссылка «{url}» (нужен http/https)")
                 continue
@@ -134,8 +139,7 @@ def import_items(session: Session, text: str) -> ImportReport:
                 if known_urls[url] != item.id:
                     report.warnings.append(f"{name}: ссылка уже есть у другого товара — {url}")
                 continue
-            domain = urlparse(url).netloc.removeprefix("www.")
-            session.add(Source(item=item, url=url, domain=domain))
+            session.add(Source(item=item, url=url, domain=domain_of(url)))
             session.flush()  # чтобы у нового товара появился id
             known_urls[url] = item.id
             report.sources_added += 1

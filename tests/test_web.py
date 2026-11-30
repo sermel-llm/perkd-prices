@@ -246,3 +246,19 @@ def test_import_error_rolls_back(client):
     page = client.post("/import", files={"file": ("x.toml", bad.encode())}).text
     assert "Импорт не выполнен" in page
     assert "Импортная" not in client.get("/").text  # первый товар тоже не сохранился
+
+
+def test_delete_empty_category_only(client):
+    client.post("/categories", data={"name": "Пустая"})
+    page = client.get("/").text
+    assert page.count("Удалить категорию") == 1  # у «Накопителей» есть товар — кнопки нет
+    assert client.post("/categories/1/delete").status_code == 400
+    page = client.post("/categories/2/delete").text
+    assert "Пустая" not in page
+
+
+@respx.mock
+def test_add_source_cleans_url(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    page = client.post("/items/1/sources", data={"url": KNS + "?utm_source=google#top"}).text
+    assert f'href="{KNS}"' in page

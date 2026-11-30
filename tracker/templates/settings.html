@@ -38,7 +38,7 @@
 {% if import_error %}<p class="error">⚠️ Импорт не выполнен: {{ import_error }}</p>{% endif %}
 {% if import_report %}
   <p class="good">Импорт выполнен: новых товаров {{ import_report.items_created }},
-    обновлено {{ import_report.items_updated }}, новых ссылок {{ import_report.sources_added }}.
+    обновлено {{ import_report.items_updated }}, перенесено в другую категорию {{ import_report.items_moved }}, новых ссылок {{ import_report.sources_added }}.
     {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</p>
   {% for warning in import_report.warnings %}<p class="error">⚠️ {{ warning }}</p>{% endfor %}
 {% endif %}
