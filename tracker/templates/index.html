@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+{% for category in categories %}
+  <h2>{{ category.name }}</h2>
+  <table>
+    <tr><th>Товар</th><th>Источников</th></tr>
+    {% for item in category.items if not item.archived %}
+      <tr><td>{{ item.name }}</td><td>{{ item.sources | length }}</td></tr>
+    {% else %}
+      <tr><td colspan="2" class="muted">Нет товаров</td></tr>
+    {% endfor %}
+  </table>
+{% else %}
+  <p class="muted">Пока нет ни одной категории.</p>
+{% endfor %}
+{% endblock %}
