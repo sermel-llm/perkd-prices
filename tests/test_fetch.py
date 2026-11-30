@@ -20,6 +20,7 @@ def test_fetch_ok():
         ({"status_code": 403}, "HTTP 403"),
         ({"status_code": 500}, "HTTP 500"),
         ({"status_code": 200, "text": "<title>Captcha</title>"}, "капча"),
+        ({"status_code": 200, "text": "<p>Проверяем ваш браузер… Подождите</p>"}, "капча"),
     ],
 )
 def test_fetch_errors(kwargs, message):

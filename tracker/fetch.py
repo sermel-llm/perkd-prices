@@ -6,7 +6,16 @@ USER_AGENT = (
 )
 HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "ru-RU,ru;q=0.9"}
 # Признаки страниц защиты от ботов вместо товара
-BOT_MARKERS = ("captcha", "капча", "qrator", "cf-challenge", "are you a robot")
+BOT_MARKERS = (
+    "captcha",
+    "капча",
+    "qrator",
+    "cf-challenge",
+    "are you a robot",
+    "checking your browser",
+    "проверяем ваш браузер",  # oldi.ru иногда отдаёт такую заглушку вместо товара
+    "ddos-guard",
+)
 
 
 class FetchError(Exception):
