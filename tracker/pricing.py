@@ -45,4 +45,5 @@ def threshold_price(item: Item) -> int | None:
         return item.threshold_value
     if item.baseline_price is None:
         return None
-    return round(item.baseline_price * (10000 - item.threshold_value) / 10000)
+    raw = item.baseline_price * (10000 - item.threshold_value) / 10000
+    return round(raw / 100) * 100  # до целых рублей: копейки в пороге не нужны

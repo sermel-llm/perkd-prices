@@ -22,7 +22,7 @@
     </select>
   </label>
   <input name="threshold_value" size="10"
-         value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ (item.threshold_value / 100) | string | replace('.', ',') }}{% endif %}">
+         value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
   <label><input type="checkbox" name="in_digest" value="true" {% if item.in_digest %}checked{% endif %}> в сводке</label>
   <button>Сохранить</button>
 </form>

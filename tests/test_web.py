@@ -159,3 +159,10 @@ def test_format_local():
 
     assert format_local(datetime(2026, 11, 30, 10, 46)) == "30.11 13:46"  # UTC → Москва
     assert format_local(None) == "—"
+
+
+def test_format_percent():
+    from tracker.app import format_percent
+
+    assert format_percent(750) == "7,5"
+    assert format_percent(1000) == "10"

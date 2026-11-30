@@ -53,6 +53,6 @@ def test_threshold_rub_and_percent():
     rub = Item(threshold_type=ThresholdType.RUB, threshold_value=2500000)
     assert threshold_price(rub) == 2500000
     item = Item(baseline_price=2663400, threshold_type=ThresholdType.PERCENT, threshold_value=1000)
-    assert threshold_price(item) == 2397060  # −10% от 26 634 ₽
+    assert threshold_price(item) == 2397100  # −10% от 26 634 ₽ = 23 970,60 → 23 971 ₽
     item.baseline_price = None
     assert threshold_price(item) is None

@@ -98,6 +98,14 @@ def format_local(moment: datetime | None) -> str:
 
 
 templates.env.filters["local"] = format_local
+
+
+def format_percent(hundredths: int) -> str:
+    """750 → «7,5», 1000 → «10» (порог хранится в сотых долях процента)."""
+    return f"{hundredths / 100:g}".replace(".", ",")
+
+
+templates.env.filters["percent"] = format_percent
 templates.env.globals.update(
     best_price=best_price, latest_point=latest_point, threshold_price=threshold_price
 )
