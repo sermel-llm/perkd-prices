@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -121,3 +122,40 @@ def test_format_rub():
     assert format_rub(1299000) == "12 990 ₽"
     assert format_rub(129950) == "1 299,50 ₽"
     assert format_rub(None) == "—"
+
+
+def test_threshold_settings(client):
+    response = client.post(
+        "/items/1/settings",
+        data={"threshold_type": "percent", "threshold_value": "7,5", "in_digest": "true"},
+    )
+    assert response.status_code == 200
+    assert 'value="7,5"' in response.text
+
+    data = {"threshold_type": "rub", "threshold_value": "25 000"}
+    response = client.post("/items/1/settings", data=data)
+    assert "25 000 ₽ или ниже" in response.text
+    assert "checked" not in response.text  # чекбокс «в сводке» снят
+
+
+def test_threshold_settings_validation(client):
+    data = {"threshold_type": "percent", "threshold_value": "150"}
+    response = client.post("/items/1/settings", data=data)
+    assert response.status_code == 400
+    assert "от 0 до 100" in response.text
+
+
+@respx.mock
+def test_index_shows_best_price(client):
+    respx.get(KNS).respond(200, text=KNS_HTML)
+    client.post("/items/1/sources", data={"url": KNS})
+    page = client.get("/").text
+    assert "33 198 ₽" in page
+    assert "kns.ru" in page
+
+
+def test_format_local():
+    from tracker.app import format_local
+
+    assert format_local(datetime(2026, 11, 30, 10, 46)) == "30.11 13:46"  # UTC → Москва
+    assert format_local(None) == "—"

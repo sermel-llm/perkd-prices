@@ -1,7 +1,9 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -12,7 +14,18 @@ from sqlalchemy.orm import Session, selectinload
 from tracker import __version__
 from tracker.check import check_source
 from tracker.db import SessionLocal
-from tracker.models import Availability, Category, Item, PricePoint, Source, utcnow
+from tracker.models import (
+    Availability,
+    Category,
+    Item,
+    PricePoint,
+    Source,
+    ThresholdType,
+    utcnow,
+)
+from tracker.parsers.base import parse_price
+from tracker.pricing import best_price, latest_point, threshold_price
+from tracker.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
 app = FastAPI(title="Price tracker")
@@ -74,6 +87,21 @@ def format_rub(kopecks: int | None) -> str:
 
 templates.env.filters["rub"] = format_rub
 
+
+def format_local(moment: datetime | None) -> str:
+    """Время из БД (UTC) → местное время из настроек, «30.11 13:46»."""
+    if moment is None:
+        return "—"
+    if moment.tzinfo is None:  # SQLite не хранит часовой пояс: в БД всегда UTC
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(ZoneInfo(get_settings().timezone)).strftime("%d.%m %H:%M")
+
+
+templates.env.filters["local"] = format_local
+templates.env.globals.update(
+    best_price=best_price, latest_point=latest_point, threshold_price=threshold_price
+)
+
 AVAILABILITY_LABELS = {
     Availability.IN_STOCK: "в наличии",
     Availability.OUT_OF_STOCK: "нет в наличии",
@@ -90,13 +118,19 @@ def get_item(session: Session, item_id: int) -> Item:
     return item
 
 
-def render_item(request: Request, item: Item, error: str | None = None, url: str = ""):
-    """Страница товара; при ошибке добавления источника — с текстом ошибки и введённой ссылкой."""
+def render_item(
+    request: Request,
+    item: Item,
+    error: str | None = None,
+    url: str = "",
+    settings_error: str | None = None,
+):
+    """Страница товара; при ошибке — с её текстом (и введённой ссылкой для источника)."""
     return templates.TemplateResponse(
         request,
         "item.html",
-        {"item": item, "error": error, "url": url},
-        status_code=400 if error else 200,
+        {"item": item, "error": error, "url": url, "settings_error": settings_error},
+        status_code=400 if error or settings_error else 200,
     )
 
 
@@ -160,5 +194,41 @@ def delete_source(session: SessionDep, source_id: int):
         raise HTTPException(status_code=404, detail="Источник не найден")
     item_id = source.item_id
     session.delete(source)
+    session.commit()
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+def parse_threshold(kind: str, value: str) -> tuple[ThresholdType | None, int | None, str | None]:
+    """Форма порога → (тип, значение, ошибка). Пустой тип — порог выключен."""
+    if not kind:
+        return None, None, None
+    if kind == ThresholdType.RUB:
+        amount = parse_price(value)
+        if not amount:
+            return None, None, "порог в рублях: укажите цену, например 25 000"
+        return ThresholdType.RUB, amount, None
+    try:
+        percent = float(value.replace(",", ".").replace("%", "").strip())
+    except ValueError:
+        percent = 0
+    if not 0 < percent < 100:
+        return None, None, "порог в процентах: число от 0 до 100, например 7,5"
+    return ThresholdType.PERCENT, round(percent * 100), None
+
+
+@app.post("/items/{item_id}/settings", response_class=HTMLResponse)
+def update_item_settings(
+    request: Request,
+    session: SessionDep,
+    item_id: int,
+    threshold_type: Annotated[str, Form()] = "",
+    threshold_value: Annotated[str, Form()] = "",
+    in_digest: Annotated[bool, Form()] = False,  # снятый чекбокс браузер не отправляет
+):
+    item = get_item(session, item_id)
+    kind, value, error = parse_threshold(threshold_type, threshold_value)
+    if error:
+        return render_item(request, item, settings_error=error)
+    item.threshold_type, item.threshold_value, item.in_digest = kind, value, in_digest
     session.commit()
     return RedirectResponse(f"/items/{item_id}", status_code=303)

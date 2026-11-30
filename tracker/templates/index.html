@@ -3,11 +3,27 @@
 {% for category in categories %}
   <h2>{{ category.name }}</h2>
   <table>
-    <tr><th>Товар</th><th>Источников</th></tr>
+    <tr><th>Товар</th><th>Лучшая цена</th><th>Магазин</th><th>Порог</th><th>Источников</th></tr>
     {% for item in category.items if not item.archived %}
-      <tr><td><a href="/items/{{ item.id }}">{{ item.name }}</a></td><td>{{ item.sources | length }}</td></tr>
+      {% set best = best_price(item) %}
+      {% set limit = threshold_price(item) %}
+      {% set errors = item.sources | selectattr("last_error") | list | length %}
+      <tr>
+        <td><a href="/items/{{ item.id }}">{{ item.name }}</a></td>
+        <td>
+          {% if best %}
+            <strong {% if limit and best.price <= limit %}class="good"{% endif %}>{{ best.price | rub }}</strong>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>{% if best %}<a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a>{% endif %}</td>
+        <td class="muted">{{ limit | rub if limit else "—" }}</td>
+        <td>
+          {{ item.sources | length }}
+          {% if errors %}<span class="error" title="Источники с ошибкой сканирования">⚠️ {{ errors }}</span>{% endif %}
+        </td>
+      </tr>
     {% else %}
-      <tr><td colspan="2" class="muted">Нет товаров</td></tr>
+      <tr><td colspan="5" class="muted">Нет товаров</td></tr>
     {% endfor %}
   </table>
   <form method="post" action="/items">
