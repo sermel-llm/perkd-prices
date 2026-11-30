@@ -119,23 +119,21 @@ def digest(
     """Ежедневная сводка. None — отправлять нечего (нет изменений и выключен heartbeat)."""
     lines = [line for item in items if (line := _digest_line(item, now))]
     shown = [line for line in lines if line.changed] if only_changes else lines
-    failing = [
-        f"{escape(s.domain)} ({escape(i.name)}): {escape(s.last_error or '')}"
-        for i in items
-        for s in i.sources
-        if s.enabled and s.fail_streak >= 3
-    ]
+    # Подробности ошибок — в интерфейсе (⚠️ у источника); в сводке только их число
+    errors = sum(1 for i in items for s in i.sources if s.enabled and s.last_error)
+    errors_line = f"⚠️ Не обработано (ошибки): {errors}" if errors else ""
     key = f"digest:{local_date}:{now:%H%M}"
-    if not shown and not failing:
+    if not shown:
         if not heartbeat:
-            return None
-        return Message(f"✅ Трекер работает. За сутки изменений нет ({local_date}).", [], key=key)
+            return None  # о сломанных источниках и так приходит отдельное сообщение
+        text = f"✅ Трекер работает. За сутки изменений нет ({local_date})."
+        return Message("\n".join(filter(None, [text, errors_line])), [], key=key)
 
     parts = [f"📊 <b>Сводка цен — {local_date}</b>"]
     parts += [line.text for line in shown]
     if only_changes and len(shown) < len(lines):
         parts.append(f"<i>Без изменений: {len(lines) - len(shown)} товаров</i>")
-    if failing:
-        parts.append("⚠️ <b>Не проверяются:</b>\n" + "\n".join(failing))
+    if errors_line:
+        parts.append(errors_line)
     buttons = [(f"{line.item.name[:24]}: {line.source.domain}", line.source.url) for line in shown]
     return Message("\n\n".join(parts), buttons[:10], key=key)

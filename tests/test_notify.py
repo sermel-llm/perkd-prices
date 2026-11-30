@@ -156,6 +156,7 @@ def test_digest_content(session):
     assert "от базовой −7,1%" in message.text and "✅ ниже порога" in message.text
     assert "Мышь" in message.text
     assert len(message.buttons) == 2
+    assert "Не обработано" not in message.text  # ошибок нет — строки нет
 
     only = messages.digest(items, utcnow(), "01.12", only_changes=True, heartbeat=True)
     assert "Мышь" not in only.text and "Без изменений: 1 товаров" in only.text
@@ -190,3 +191,26 @@ def test_crawl_where_everything_fails_raises_alarm(session, telegram_on, monkeyp
     monkeypatch.setattr(service, "local_now", lambda: datetime(2026, 12, 1, 12, tzinfo=UTC))
     service.crawl_and_notify(session)
     assert "Обход не выполнен" in sent_texts(route)[0]
+
+
+def test_digest_shows_only_error_count(session):
+    item = make_item(session, [(28000, 30), (26000, 0)], name="SSD")
+    for number, error in enumerate(["HTTP 401", "капча"]):
+        item.sources.append(
+            Source(url=f"https://shop{number}.ru/x", domain=f"shop{number}.ru", last_error=error)
+        )
+    item.sources.append(
+        Source(url="https://off.ru/x", domain="off.ru", last_error="x", enabled=False)
+    )
+    session.commit()
+    message = messages.digest([item], utcnow(), "01.12", only_changes=False, heartbeat=True)
+    assert "⚠️ Не обработано (ошибки): 2" in message.text
+    assert "HTTP 401" not in message.text and "shop0.ru" not in message.text
+
+
+def test_heartbeat_mentions_error_count(session):
+    item = make_item(session, [(5000, 30), (5000, 0)], name="Мышь")
+    item.sources[0].last_error = "капча"
+    session.commit()
+    beat = messages.digest([item], utcnow(), "01.12", only_changes=True, heartbeat=True)
+    assert beat.text.endswith("Не обработано (ошибки): 1")
