@@ -19,91 +19,29 @@
 
 Сайты с защитой от ботов (например, dns-shop.ru, onlinetrade.ru) не поддерживаются: трекер не запускает браузер.
 
-## Установка
+## Документация
 
-Нужен VPS с Docker и Compose, домен (или поддомен) и бот Telegram.
+- [Установка с нуля](docs/install.md) — сервер, домен, HTTPS, пароль, Telegram, резервные копии, Claude.
+- [Эксплуатация](docs/operations.md) — обновление, откат, восстановление из копии, токен Claude, частые проблемы.
+- [Разработка](docs/development.md) — как устроен трекер, проверки, выпуск версий, парсер для нового магазина.
+- [Изменения по версиям](CHANGELOG.md).
 
-### Вместе с perkd (рекомендуется)
+## Коротко: установка
 
-1. Установите инфраструктуру [perkd](https://github.com/sermel-llm/perkd): Caddy получит HTTPS-сертификат для вашего поддомена (`PRICES_DOMAIN`).
-2. Склонируйте трекер и заполните настройки:
-   ```bash
-   git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
-   git checkout v1.1.0
-   cp .env.example .env
-   ```
-3. Пароль и секрет сессии (вывод вставьте в `.env` целиком):
-   ```bash
-   docker compose build
-   docker compose run --rm --entrypoint tracker app hash-password
-   docker compose run --rm --entrypoint tracker app secret-key
-   ```
-4. В `.env` поставьте `TRACKER_ENV=prod`, впишите токен бота и chat id (бота создаёт @BotFather; chat id — например, через @userinfobot).
-   Для запасного разбора через Claude выполните `claude setup-token` на компьютере, где вы вошли в Claude Code, и впишите токен в `CLAUDE_CODE_OAUTH_TOKEN` (без него трекер работает только парсерами).
-5. Запуск: `docker compose up -d`. Откройте `https://<ваш поддомен>`, войдите и добавьте товары (или импортируйте TOML на странице «Настройки»).
-
-Проверить связь с Telegram: «Настройки» → «Отправить тестовое сообщение».
-
-### Настройки (`.env`)
-
-| Переменная | Что это |
-|---|---|
-| `TRACKER_ENV` | `prod` на сервере; `dev` — разработка (сообщения помечаются `[dev]`, без пароля интерфейс открыт) |
-| `TRACKER_TIMEZONE` | часовой пояс расписания и отображения времени (по умолчанию `Europe/Moscow`) |
-| `TRACKER_AUTH` | `internal` — свой пароль; `proxy` — вход обеспечивает общий прокси perkd |
-| `TRACKER_PASSWORD_HASH`, `TRACKER_SECRET_KEY` | хэш пароля и секрет cookie (команды выше) |
-| `TRACKER_TELEGRAM_BOT_TOKEN`, `TRACKER_TELEGRAM_CHAT_ID` | бот и чат для уведомлений |
-| `TRACKER_BACKUP_AGE_RECIPIENT` | публичный ключ [age](https://age-encryption.org) для шифрования копий |
-| `TRACKER_LLM`, `TRACKER_LLM_MODEL` | `claude-cli` — запасной разбор через Claude (модель по умолчанию `haiku`); `off` — выключить |
-| `CLAUDE_CODE_OAUTH_TOKEN` | токен входа в ваш аккаунт Claude (`claude setup-token`) |
-| `TRACKER_BACKUP_GIT_REMOTE`, `TRACKER_BACKUP_SSH_KEY` | приватный репозиторий для копий и ключ доступа к нему |
-
-Расписание обходов и сводок, тихие часы и содержание сводки меняются в интерфейсе («Настройки»).
-
-## Обновление и откат
-
-Каждая версия — тег `vX.Y.Z` (см. [CHANGELOG](CHANGELOG.md)).
+Нужны VPS с Docker, поддомен с A-записью на сервер и запущенная инфраструктура [perkd](https://github.com/sermel-llm/perkd) (Caddy с HTTPS).
 
 ```bash
-git fetch --tags && git checkout vX.Y.Z
-docker compose up -d --build
+git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
+git checkout v1.1.0
+cp .env.example .env
+docker compose build
+docker compose run --rm --entrypoint tracker app hash-password   # строку — в .env
+docker compose run --rm --entrypoint tracker app secret-key      # строку — в .env
+nano .env    # TRACKER_ENV=prod, бот Telegram, копии, Claude — подробно в docs/install.md
+docker compose up -d
 ```
 
-При каждом запуске контейнер сохраняет копию базы в `data/backups/pre-start-*.db` и только потом применяет миграции.
-
-Откат на прежнюю версию:
-
-```bash
-docker compose down
-git checkout v<прежняя>
-cp data/backups/pre-start-<время перед обновлением>.db data/tracker.db
-docker compose up -d --build
-```
-
-## Резервные копии
-
-- Каждую ночь в 03:30 — копия базы в `data/backups/tracker-*.db.age` (хранятся 14 последних) и, если задан `TRACKER_BACKUP_GIT_REMOTE`, в приватный git-репозиторий. Без ключа шифрования копии не отправляются никуда.
-- Ключ: `age-keygen -o backup-key.txt`; строку `# public key: age1…` впишите в `TRACKER_BACKUP_AGE_RECIPIENT`, а сам `backup-key.txt` храните **не на сервере** (менеджер паролей).
-- Для git: создайте приватный репозиторий, ключ `ssh-keygen -t ed25519 -f data/.ssh/backup_key -N ""` и добавьте `backup_key.pub` в Deploy keys репозитория с правом записи.
-
-Восстановление:
-
-```bash
-age -d -i backup-key.txt tracker-20261201-033000.db.age > tracker.db
-docker compose down && cp tracker.db data/tracker.db && docker compose up -d
-```
-
-## Разработка
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
-alembic upgrade head
-uvicorn tracker.app:app --reload
-ruff check . && ruff format --check . && pytest -q
-```
-
-Новый магазин: если универсальный разбор (JSON-LD, microdata, meta) не справляется, добавьте парсер в `tracker/parsers/sites/` и сохранённую страницу в `tests/fixtures/`.
+Обновление: `git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build`.
 
 ## Лицензия
 
