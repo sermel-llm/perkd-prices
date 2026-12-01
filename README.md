@@ -32,7 +32,7 @@
 
 ```bash
 git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
-git checkout v1.1.0
+git checkout v1.2.0
 cp .env.example .env
 docker compose build
 docker compose run --rm --entrypoint tracker app hash-password   # строку — в .env

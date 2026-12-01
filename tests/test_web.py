@@ -309,8 +309,37 @@ def test_add_source_offers_claude_when_parser_fails(client, monkeypatch):
         r = client.post("/items/1/sources", data={"url": url, "use_llm": "true"})
     assert r.status_code == 200
     page_html = client.get("/items/1").text
-    assert "🤖 Claude" in page_html and format_rub(499000) in page_html
+    assert 'title="цену извлекает Claude"' in page_html and format_rub(499000) in page_html
 
 
 def test_settings_shows_claude_status(client):
     assert "Claude не подключён" in client.get("/settings").text
+
+
+def test_style_assets_are_served(client):
+    for path in ("/static/perkd.css", "/static/icons.svg", "/static/fonts/Geist-Variable.woff2"):
+        assert client.get(path).status_code == 200, path
+    page = client.get("/").text
+    assert "/static/perkd.css" in page and 'href="/static/icons.svg#' in page
+
+
+def test_events_page_and_journal(client):
+    from tracker.app import journal_text
+    from tracker.models import NotificationLog
+
+    urgent = NotificationLog(
+        kind="urgent", key="k1", text="🔥 <b>Новый исторический минимум</b>\nSSD: <b>25 768 ₽</b>"
+    )
+    digest = NotificationLog(kind="digest", key="k2", text="📊 <b>Сводка цен — 30.11</b>\n\nSSD")
+    assert journal_text(urgent) == "Новый исторический минимум · SSD: 25 768 ₽"
+    assert journal_text(digest) == "Сводка цен — 30.11"
+    assert client.get("/events").status_code == 200
+    assert "Сообщений пока не было" in client.get("/events").text
+
+
+def test_format_delta():
+    from tracker.app import delta_percent, format_delta
+
+    assert format_delta(delta_percent(2576800, 2663400)) == "−3,3%"
+    assert format_delta(delta_percent(110, 100)) == "+10,0%"
+    assert format_delta(delta_percent(None, 100)) == "—"

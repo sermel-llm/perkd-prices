@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}События{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="crumbs">prices / события</div><h1>События</h1>
+    <div class="desc">Сообщения в Telegram за последнее время: минимумы, сводки, сбои</div></div>
+</div>
+{% if report and report.finished_at %}
+<section class="card panel">
+  <div class="panel-head"><h2>Последний обход</h2><span class="count">{{ report.finished_at | local }}</span></div>
+  <div class="log">
+    <div><span>проверено {{ report.checked }} · ошибок {{ report.failed }} · событий {{ report.events | length }}</span></div>
+    {% for event in report.events %}<div><span class="{% if event.kind.urgent %}ok{% endif %}">{{ event.describe() }}</span></div>{% endfor %}
+    {% for error in report.errors %}<div><span class="err">{{ error }}</span></div>{% endfor %}
+  </div>
+</section>
+{% endif %}
+<section class="card panel">
+  <div class="panel-head"><h2>Сообщения</h2><span class="count">{{ events | length }}</span></div>
+  {% if events %}
+  <table>
+    <thead><tr><th>Время</th><th>Тип</th><th>Сообщение</th><th>Статус</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr>
+        <td class="num nowrap sub">{{ e.at | local }}</td>
+        <td class="nowrap">
+          {% if e.kind == "urgent" %}<span class="badge ok">{{ icon("trending-down") }}минимум</span>
+          {% elif e.kind == "problem" %}<span class="badge err">{{ icon("triangle-alert") }}сбой</span>
+          {% elif e.kind == "digest" %}<span class="badge">сводка</span>
+          {% else %}<span class="badge">{{ e.kind }}</span>{% endif %}</td>
+        <td>{{ e.text }}</td>
+        <td class="nowrap">
+          {% if e.status == "sent" %}<span class="sub">{{ icon("check") }} отправлено</span>
+          {% elif e.status == "pending" %}<span class="sub">{{ icon("clock") }} ждёт</span>
+          {% else %}<span class="text-err sub" title="{{ e.error or '' }}">{{ icon("x") }} не отправлено</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">Сообщений пока не было.</div>
+  {% endif %}
+</section>
+{% endblock %}

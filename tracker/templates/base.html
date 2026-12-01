@@ -3,33 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Трекер цен{% endblock %}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 0 16px; }
-    header { display: flex; gap: 16px; align-items: baseline; border-bottom: 1px solid #ddd; }
-    table { width: 100%; border-collapse: collapse; }
-    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
-    .muted { color: #888; }
-    .error { color: #b00020; }
-    .good { color: #1b7a2e; }
-    form.toolbar { margin: 12px 0; }
-    details.report { margin: 8px 0 16px; }
-    form.inline { display: inline-block; margin-right: 8px; }
-    footer { margin: 32px 0 16px; border-top: 1px solid #eee; padding-top: 8px; }
-    form.settings label { display: block; margin: 8px 0; }
-  </style>
+  <title>{% block title %}Товары{% endblock %} — perkd/prices</title>
+  <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/perkd.css?v={{ app_version }}">
 </head>
 <body>
-  <header>
-    <h1><a href="/">Трекер цен</a></h1>
-    <nav><a href="/">Товары</a> · <a href="/settings">Настройки</a>
-      {% if login_required() and request.session.get("user") %}
-        <form method="post" action="/logout" class="inline"><button>Выйти</button></form>
-      {% endif %}
+  <header class="topbar"><div class="topbar-in">
+    <a class="brand" href="/"><span class="dot"></span>perkd<span class="mod">/prices</span></a>
+    {% set path = request.url.path %}
+    <nav class="tabs">
+      <a href="/" {% if path == "/" or path.startswith("/items") %}class="on"{% endif %}>Товары</a>
+      <a href="/events" {% if path == "/events" %}class="on"{% endif %}>События</a>
+      <a href="/settings" {% if path == "/settings" %}class="on"{% endif %}>Настройки</a>
     </nav>
-  </header>
-  {% if auth_warning() %}<p class="error">⚠️ {{ auth_warning() }}</p>{% endif %}
-  <main>{% block content %}{% endblock %}</main>
-  <footer class="muted"><small>perkd-prices {{ app_version }}</small></footer>
+    <span class="spacer"></span>
+    {% set nc, nd = next_runs() %}
+    <div class="status">
+      {% if nc %}<span>обход <b>{{ nc | local_time }}</b></span>{% endif %}
+      {% if nd %}<span>сводка <b>{{ nd | local_time }}</b></span>{% endif %}
+      {% if not nc %}<span>расписание выключено</span>{% endif %}
+    </div>
+    {% if login_required() and request.session.get("user") %}
+      <form method="post" action="/logout"><button class="btn ghost sm">{{ icon("log-out") }}Выйти</button></form>
+    {% endif %}
+  </div></header>
+  <main class="page">
+    {% if auth_warning() %}<div class="notice warn">{{ icon("triangle-alert") }}<span>{{ auth_warning() }}</span></div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot"><span>perkd-prices {{ app_version }}</span><span>·</span><span>AGPL-3.0</span></footer>
 </body>
 </html>

@@ -1,83 +1,100 @@
 {% extends "base.html" %}
-{% block title %}Настройки — Трекер цен{% endblock %}
+{% block title %}Настройки{% endblock %}
+{% macro result(text) %}{% if text %}
+  {% set bad = text.startswith("⚠️") %}
+  <div class="notice {{ 'err' if bad else 'ok' }}" style="margin:0">{{ icon("triangle-alert" if bad else "circle-check") }}<span>{{ text.removeprefix("⚠️").strip() }}</span></div>
+{% endif %}{% endmacro %}
 {% block content %}
-<h2>Настройки</h2>
-{% if saved %}<p class="good">Сохранено.</p>{% endif %}
-{% if error %}<p class="error">⚠️ {{ error }}</p>{% endif %}
-<form method="post" action="/settings" class="settings">
-  <h3>Расписание (московское время)</h3>
-  <label>Обходы магазинов
-    <input name="crawl_times" value="{{ s.crawl_times }}" size="30" required>
-  </label>
-  <label>Сводка в Telegram
-    <input name="digest_times" value="{{ s.digest_times }}" size="30" required>
-  </label>
-  <p class="muted">Несколько значений — через запятую: 08:00, 14:00, 20:00.</p>
+<div class="page-head">
+  <div><div class="crumbs">prices / настройки</div><h1>Настройки</h1>
+    <div class="desc">Расписание, уведомления, Claude, резервные копии и перенос товаров</div></div>
+</div>
+{% if saved %}<div class="notice ok">{{ icon("circle-check") }}<span>Сохранено.</span></div>{% endif %}
+{% if error %}<div class="notice err">{{ icon("triangle-alert") }}<span>{{ error }}</span></div>{% endif %}
 
-  <h3>Уведомления</h3>
-  <label>Тихие часы с <input name="quiet_start" value="{{ s.quiet_start }}" size="5" required>
-    до <input name="quiet_end" value="{{ s.quiet_end }}" size="5" required></label>
-  <p class="muted">Срочные сообщения (новый минимум) в это время откладываются до конца тихих часов.</p>
-  <label><input type="checkbox" name="digest_only_changes" value="true" {% if s.digest_only_changes %}checked{% endif %}>
-    В сводке только товары с изменениями (иначе — все товары, отмеченные «в сводке»)</label>
-  <label><input type="checkbox" name="heartbeat" value="true" {% if s.heartbeat %}checked{% endif %}>
-    Ежедневное сообщение «трекер работает», даже если событий нет</label>
+<div class="settings-grid">
+  <form method="post" action="/settings" class="card panel">
+    <div class="panel-head"><h2>Расписание и уведомления</h2></div>
+    <div class="body">
+      <label class="field">Обходы магазинов
+        <input name="crawl_times" value="{{ s.crawl_times }}" required></label>
+      <label class="field">Сводка в Telegram
+        <input name="digest_times" value="{{ s.digest_times }}" required></label>
+      <div class="sub">Местное время, несколько значений — через запятую: 08:00, 14:00, 20:00.</div>
+      <div class="field">Тихие часы
+        <div class="row">с <input name="quiet_start" value="{{ s.quiet_start }}" required style="width:80px">
+          до <input name="quiet_end" value="{{ s.quiet_end }}" required style="width:80px"></div></div>
+      <div class="sub">Срочные сообщения о минимуме в это время ждут конца тихих часов.</div>
+      <label class="check"><input type="checkbox" name="digest_only_changes" value="true" {% if s.digest_only_changes %}checked{% endif %}>
+        <span>В сводке только товары с изменениями<br><span class="sub">иначе — все товары, отмеченные «в сводке»</span></span></label>
+      <label class="check"><input type="checkbox" name="heartbeat" value="true" {% if s.heartbeat %}checked{% endif %}>
+        <span>Сообщение «трекер работает», даже если событий нет</span></label>
 
-  <h3>Claude</h3>
-  <label>Вызовов в день, когда парсер не справился
-    <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}">
-  </label>
-  {% if llm_available %}
-    <p class="muted">Claude подключён. Сегодня вызовов: {{ llm_calls_today }} из {{ s.llm_daily_limit }}.</p>
-  {% else %}
-    <p class="muted">Claude не подключён (TRACKER_LLM=off или Claude Code не установлен).</p>
-  {% endif %}
+      <label class="field">Claude: вызовов в день
+        <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}" style="width:120px"></label>
+      {% if llm_available %}
+        <div class="sub"><span class="text-ok">{{ icon("sparkles") }} Claude подключён.</span> Сегодня вызовов: {{ llm_calls_today }} из {{ s.llm_daily_limit }}.</div>
+      {% else %}
+        <div class="sub">Claude не подключён (TRACKER_LLM=off или Claude Code не установлен).</div>
+      {% endif %}
+      <div><button class="btn primary">Сохранить</button></div>
+    </div>
+  </form>
 
-  <p><button>Сохранить</button></p>
-</form>
+  <div>
+    <section class="card panel" id="telegram">
+      <div class="panel-head"><h2>Telegram</h2><span class="spacer"></span>
+        {% if telegram_ok %}<span class="badge ok">настроен</span>{% else %}<span class="badge err">не настроен</span>{% endif %}</div>
+      <div class="body">
+        {% if not telegram_ok %}
+          <div class="sub">Бот не настроен: в .env нет TRACKER_TELEGRAM_BOT_TOKEN или TRACKER_TELEGRAM_CHAT_ID. После правки .env перезапустите сервис.</div>
+        {% else %}
+          <div class="sub">Бот и чат заданы в .env.</div>
+        {% endif %}
+        {{ result(telegram_result) }}
+        <div class="row">
+          <form method="post" action="/settings/telegram-test"><button class="btn" {% if not telegram_ok %}disabled{% endif %}>{{ icon("send") }}Отправить тестовое сообщение</button></form>
+          <form method="post" action="/settings/digest-now"><button class="btn" {% if not telegram_ok %}disabled{% endif %}>Отправить сводку сейчас</button></form>
+        </div>
+      </div>
+    </section>
 
-<h3 id="telegram">Telegram</h3>
-{% if telegram_ok %}
-  <p class="good">Бот настроен (токен и chat id заданы в .env).</p>
-{% else %}
-  <p class="error">⚠️ Бот не настроен: в .env нет TRACKER_TELEGRAM_BOT_TOKEN или TRACKER_TELEGRAM_CHAT_ID.
-    После правки .env перезапустите сервис.</p>
-{% endif %}
-{% if telegram_result %}<p {% if telegram_result.startswith("⚠️") %}class="error"{% else %}class="good"{% endif %}>{{ telegram_result }}</p>{% endif %}
-<form method="post" action="/settings/telegram-test" class="inline">
-  <button {% if not telegram_ok %}disabled{% endif %}>Отправить тестовое сообщение</button>
-</form>
-<form method="post" action="/settings/digest-now" class="inline">
-  <button {% if not telegram_ok %}disabled{% endif %}>Отправить сводку сейчас</button>
-</form>
+    <section class="card panel" id="backup">
+      <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
+        {% if backup_encrypted %}<span class="badge ok">шифруются</span>{% else %}<span class="badge err">без шифрования</span>{% endif %}
+        {% if backup_git %}<span class="badge">git</span>{% endif %}</div>
+      <div class="body">
+        <div class="sub">Каждую ночь в 03:30 и перед каждым запуском новой версии.
+          {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}
+          {% if backup_git %}Ночная копия отправляется в git-репозиторий.{% endif %}</div>
+        {{ result(backup_result) }}
+        {% if backup_files %}
+          <ul class="list">
+            {% for name, size, moment in backup_files %}<li><span class="mono">{{ name }}</span><span class="num nowrap">{{ size }} КБ · {{ moment | local }}</span></li>{% endfor %}
+          </ul>
+        {% endif %}
+        <form method="post" action="/settings/backup-now"><button class="btn">{{ icon("database") }}Сделать копию сейчас</button></form>
+      </div>
+    </section>
 
-<h3 id="backup">Резервные копии</h3>
-<p class="muted">Каждую ночь в 03:30 и перед каждым запуском новой версии.
-  {% if backup_encrypted %}Копии шифруются (age).{% else %}<span class="error">⚠️ Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}
-  {% if backup_git %}Ночная копия отправляется в git-репозиторий.{% endif %}</p>
-{% if backup_result %}<p {% if backup_result.startswith("⚠️") %}class="error"{% else %}class="good"{% endif %}>{{ backup_result }}</p>{% endif %}
-{% if backup_files %}
-  <ul class="muted">
-    {% for name, size, moment in backup_files %}<li>{{ name }} — {{ size }} КБ, {{ moment | local }}</li>{% endfor %}
-  </ul>
-{% endif %}
-<form method="post" action="/settings/backup-now">
-  <button>Сделать копию сейчас</button>
-</form>
-
-<h3 id="toml">Экспорт и импорт товаров</h3>
-<p class="muted">Файл TOML: товары, категории, пороги и ссылки (без истории цен).
-  Импорт добавляет новое и обновляет пороги, ничего не удаляет.</p>
-<p><a href="/export.toml">Скачать список товаров (.toml)</a></p>
-{% if import_error %}<p class="error">⚠️ Импорт не выполнен: {{ import_error }}</p>{% endif %}
-{% if import_report %}
-  <p class="good">Импорт выполнен: новых товаров {{ import_report.items_created }},
-    обновлено {{ import_report.items_updated }}, перенесено в другую категорию {{ import_report.items_moved }}, новых ссылок {{ import_report.sources_added }}.
-    {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</p>
-  {% for warning in import_report.warnings %}<p class="error">⚠️ {{ warning }}</p>{% endfor %}
-{% endif %}
-<form method="post" action="/import" enctype="multipart/form-data">
-  <input type="file" name="file" accept=".toml" required>
-  <button>Импортировать</button>
-</form>
+    <section class="card panel" id="toml">
+      <div class="panel-head"><h2>Экспорт и импорт товаров</h2></div>
+      <div class="body">
+        <div class="sub">Файл TOML: товары, категории, пороги и ссылки, без истории цен. Импорт добавляет новое и обновляет пороги, ничего не удаляет.</div>
+        <div><a class="btn" href="/export.toml">{{ icon("download") }}Скачать список товаров (.toml)</a></div>
+        {% if import_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>Импорт не выполнен: {{ import_error }}</span></div>{% endif %}
+        {% if import_report %}
+          <div class="notice ok" style="margin:0">{{ icon("circle-check") }}<span>Импорт выполнен: новых товаров {{ import_report.items_created }},
+            обновлено {{ import_report.items_updated }}, перенесено в другую категорию {{ import_report.items_moved }}, новых ссылок {{ import_report.sources_added }}.
+            {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</span></div>
+          {% for warning in import_report.warnings %}<div class="notice warn" style="margin:0">{{ icon("triangle-alert") }}<span>{{ warning }}</span></div>{% endfor %}
+        {% endif %}
+        <form method="post" action="/import" enctype="multipart/form-data" class="row">
+          <input type="file" name="file" accept=".toml" required style="flex:1;min-width:200px">
+          <button class="btn">{{ icon("upload") }}Импортировать</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
 {% endblock %}

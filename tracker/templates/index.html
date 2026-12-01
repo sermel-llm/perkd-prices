@@ -1,71 +1,132 @@
 {% extends "base.html" %}
 {% block content %}
-<form method="post" action="/crawl" class="toolbar">
-  <button {% if crawl_running %}disabled{% endif %}>Обойти сейчас</button>
-  {% if next_crawl %}<span class="muted">Следующий обход: {{ next_crawl | local }}</span>{% endif %}
-  {% if next_digest %}<span class="muted">· сводка: {{ next_digest | local }}</span>{% endif %}
-  {% if crawl_running %}
-    <span class="muted">Обход идёт… обновите страницу через минуту.</span>
-  {% endif %}
-</form>
-{% if report and report.finished_at %}
-  <details class="report" {% if crawl_started or report.events %}open{% endif %}>
-    <summary>
-      Последний обход {{ report.finished_at | local }}: проверено {{ report.checked }},
-      ошибок {{ report.failed }}, событий {{ report.events | length }}
-    </summary>
-    <ul>
-      {% for event in report.events %}
-        <li {% if event.kind.urgent %}class="good"{% endif %}>{% if event.kind.urgent %}🔥 {% endif %}{{ event.describe() }}</li>
-      {% endfor %}
-      {% for error in report.errors %}<li class="error">⚠️ {{ error }}</li>{% endfor %}
-    </ul>
-  </details>
-{% endif %}
-{% for category in categories %}
-  <h2>{{ category.name }}</h2>
-  <table>
-    <tr><th>Товар</th><th>Лучшая цена</th><th>Магазин</th><th>Порог</th><th>Источников</th></tr>
-    {% for item in category.items if not item.archived %}
-      {% set best = best_price(item) %}
-      {% set limit = threshold_price(item) %}
-      {% set errors = item.sources | selectattr("last_error") | list | length %}
-      <tr>
-        <td><a href="/items/{{ item.id }}">{{ item.name }}</a></td>
-        <td>
-          {% if best %}
-            <strong {% if limit and best.price <= limit %}class="good"{% endif %}>{{ best.price | rub }}</strong>
-          {% else %}<span class="muted">—</span>{% endif %}
-        </td>
-        <td>{% if best %}<a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a>{% endif %}</td>
-        <td class="muted">{{ limit | rub if limit else "—" }}</td>
-        <td>
-          {{ item.sources | length }}
-          {% if errors %}<span class="error" title="Источники с ошибкой сканирования">⚠️ {{ errors }}</span>{% endif %}
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="muted">Нет товаров</td></tr>
-    {% endfor %}
-  </table>
-  {% if not category.items %}
-    <form method="post" action="/categories/{{ category.id }}/delete" class="inline"
-          onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">
-      <button>Удалить категорию</button>
-    </form>
-  {% endif %}
-  <form method="post" action="/items">
-    <input type="hidden" name="category_id" value="{{ category.id }}">
-    <input name="name" placeholder="Новый товар" required>
-    <button>Добавить товар</button>
+<div class="page-head">
+  <div>
+    <div class="crumbs">prices</div>
+    <h1>Товары</h1>
+    <div class="desc">
+      {% if crawl_running %}Обход идёт… обновите страницу через минуту.
+      {% elif report and report.finished_at %}Лучшие цены по рынку, последний обход {{ report.finished_at | local }}
+      {% else %}Лучшие цены по рынку{% endif %}
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <a class="btn" href="/export.toml">{{ icon("download") }}Экспорт</a>
+  <form method="post" action="/crawl">
+    <button class="btn primary" {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обойти сейчас</button>
   </form>
-{% else %}
-  <p class="muted">Пока нет ни одной категории.</p>
-{% endfor %}
+</div>
 
-<h2>Новая категория</h2>
-<form method="post" action="/categories">
-  <input name="name" placeholder="Например, Накопители" required>
-  <button>Добавить категорию</button>
-</form>
+<div class="stats">
+  <div class="card stat">
+    <div class="label">Товаров</div>
+    <div class="value">{{ stats["items"] }}</div>
+    <div class="hint">{{ stats["sources"] }} ссылок · {{ stats["shops"] }} магазинов</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Ниже порога</div>
+    <div class="value {% if stats['below'] %}text-ok{% endif %}">{{ stats["below"] }}</div>
+    <div class="hint">порог задан у {{ stats["with_threshold"] }} из {{ stats["items"] }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Источники с ошибкой</div>
+    <div class="value {% if stats['errors'] %}text-err{% endif %}">{{ stats["errors"] }}</div>
+    <div class="hint">{% if stats["errors"] %}подробности — в карточке товара{% else %}все проверяются{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Последний обход</div>
+    {% if report and report.finished_at %}
+      <div class="value">{{ report.finished_at | local_time }}</div>
+      <div class="hint">проверено {{ report.checked }} · ошибок {{ report.failed }} · событий {{ report.events | length }}</div>
+    {% else %}
+      <div class="value faint">—</div>
+      <div class="hint">с момента запуска обходов не было</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div>
+    {% for category in categories %}
+      {% set items = category.items | rejectattr("archived") | list %}
+      <section class="card panel">
+        <div class="panel-head">
+          <h2>{{ category.name }}</h2><span class="count">{{ items | length }}</span>
+          <span class="spacer"></span>
+          {% if not category.items %}
+            <form method="post" action="/categories/{{ category.id }}/delete"
+                  onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">
+              <button class="btn ghost sm">{{ icon("trash-2") }}Удалить категорию</button>
+            </form>
+          {% endif %}
+        </div>
+        {% if items %}
+        <table>
+          <thead><tr>
+            <th>Товар</th><th class="r">Лучшая цена</th><th class="r hide-sm">От базовой</th>
+            <th class="r hide-sm">Порог</th><th>Магазин</th><th>Статус</th>
+          </tr></thead>
+          <tbody>
+          {% for item in items %}
+            {% set best = best_price(item) %}
+            {% set limit = threshold_price(item) %}
+            {% set errors = item.sources | selectattr("last_error") | list | length %}
+            {% set delta = delta_percent(best.price if best else None, item.baseline_price) %}
+            <tr>
+              <td><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
+                <div class="sub">{{ item.sources | length }} источников</div></td>
+              <td class="r num nowrap"><strong>{{ best.price | rub if best else "—" }}</strong></td>
+              <td class="r num hide-sm {% if delta and delta < 0 %}text-ok{% elif delta and delta > 0 %}text-err{% else %}faint{% endif %}">{{ delta | delta }}</td>
+              <td class="r num hide-sm muted nowrap">{{ limit | rub if limit else "—" }}</td>
+              <td class="nowrap">{% if best %}<a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
+              <td class="nowrap">
+                {% if best and limit and best.price <= limit %}<span class="badge ok">{{ icon("trending-down") }}ниже порога</span>{% endif %}
+                {% if errors %}<span class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</span>{% endif %}
+                {% if not errors and not (best and limit and best.price <= limit) %}<span class="faint">—</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <div class="empty">В категории пока нет товаров.</div>
+        {% endif %}
+        <form method="post" action="/items" class="panel-foot row">
+          <input type="hidden" name="category_id" value="{{ category.id }}">
+          <input name="name" placeholder="Название нового товара" required style="flex:1;min-width:200px">
+          <button class="btn">{{ icon("plus") }}Добавить товар</button>
+        </form>
+      </section>
+    {% else %}
+      <section class="card panel"><div class="empty">Пока нет ни одной категории — создайте первую ниже.</div></section>
+    {% endfor %}
+
+    <form method="post" action="/categories" class="row">
+      <input name="name" placeholder="Новая категория, например «Накопители»" required style="width:320px">
+      <button class="btn">{{ icon("plus") }}Добавить категорию</button>
+    </form>
+  </div>
+
+  <aside>
+    <section class="card panel">
+      <div class="panel-head"><h2>Журнал</h2><span class="spacer"></span><a class="sub" href="/events">все события</a></div>
+      <div class="log">
+        {% if report and report.finished_at %}
+          <div><span class="t">{{ report.finished_at | local_time }}</span>
+            <span>обход: {{ report.checked }} {{ icon("check") }} · {{ report.failed }} {{ icon("x") }}</span></div>
+          {% for error in report.errors[:3] %}
+            <div><span class="t">{{ report.finished_at | local_time }}</span><span class="err">{{ error }}</span></div>
+          {% endfor %}
+        {% endif %}
+        {% for e in journal %}
+          <div><span class="t">{{ e.at | local_time }}</span>
+            <span class="{% if e.kind == 'urgent' %}ok{% elif e.kind == 'problem' %}err{% endif %}">{{ e.text }}{% if e.status != "sent" %} <span class="faint">({{ "ждёт отправки" if e.status == "pending" else "не отправлено" }})</span>{% endif %}</span></div>
+        {% else %}
+          {% if not report %}<div class="faint">Событий пока нет.</div>{% endif %}
+        {% endfor %}
+        {% if next_crawl %}<div><span class="t">→ {{ next_crawl | local_time }}</span><span class="faint">следующий обход</span></div>{% endif %}
+      </div>
+    </section>
+  </aside>
+</div>
 {% endblock %}
