@@ -36,6 +36,11 @@
     <tr>
       <td>
         <a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
+        {% if source.method == "llm" %}
+          <span class="muted" title="цену извлекает Claude">🤖 Claude</span>
+        {% elif last and last.method == "llm" %}
+          <span class="muted" title="парсер не справился, цену нашёл Claude">🤖 через Claude</span>
+        {% endif %}
         {% if source.last_error %}
           <span class="error" title="{{ source.last_error }}">⚠️ {{ source.last_error }}</span>
         {% endif %}
@@ -132,6 +137,15 @@
 <h3>Добавить источник</h3>
 <p class="muted">Ссылка сразу проверяется: сохраняется, только если цена нашлась.</p>
 {% if error %}<p class="error">⚠️ Не удалось добавить: {{ error }}</p>{% endif %}
+{% if offer_llm %}
+<form method="post" action="/items/{{ item.id }}/sources">
+  <input type="hidden" name="url" value="{{ url }}">
+  <input type="hidden" name="use_llm" value="true">
+  <p class="muted">Страница открылась, но парсер не нашёл цену. Claude может прочитать её сам
+    (медленнее, расходует дневной лимит вызовов).</p>
+  <button>🤖 Попробовать через Claude</button>
+</form>
+{% endif %}
 <form method="post" action="/items/{{ item.id }}/sources">
   <input name="url" type="url" value="{{ url }}" placeholder="https://..." required size="60">
   <button>Проверить и добавить</button>

@@ -19,6 +19,8 @@ def no_real_telegram(monkeypatch):
     monkeypatch.setenv("TRACKER_ENV", "dev")
     monkeypatch.setenv("TRACKER_AUTH", "internal")
     monkeypatch.delenv("TRACKER_PASSWORD_HASH", raising=False)
+    # Настоящий Claude в тестах не вызывается; тесты Claude подставляют свой Backend
+    monkeypatch.setenv("TRACKER_LLM", "off")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

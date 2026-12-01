@@ -27,6 +27,11 @@
   <label>Вызовов в день, когда парсер не справился
     <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}">
   </label>
+  {% if llm_available %}
+    <p class="muted">Claude подключён. Сегодня вызовов: {{ llm_calls_today }} из {{ s.llm_daily_limit }}.</p>
+  {% else %}
+    <p class="muted">Claude не подключён (TRACKER_LLM=off или Claude Code не установлен).</p>
+  {% endif %}
 
   <p><button>Сохранить</button></p>
 </form>

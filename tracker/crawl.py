@@ -11,8 +11,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tracker.check import check_source
+from tracker.check import LlmExtract, check_source
 from tracker.fetch import HEADERS
+from tracker.llm import Extractor
 from tracker.models import PricePoint, Source, utcnow
 from tracker.rules import Event, is_suspicious, item_events
 
@@ -45,9 +46,17 @@ def _previous_point(source: Source) -> PricePoint | None:
     return max(points, key=lambda p: p.checked_at, default=None)
 
 
-def crawl_source(session: Session, source: Source, client: httpx.Client | None = None) -> bool:
-    """Проверить один источник: точка цены или ошибки + счётчики источника. Без commit."""
-    result = check_source(source.url, client)
+def crawl_source(
+    session: Session,
+    source: Source,
+    client: httpx.Client | None = None,
+    llm: LlmExtract | None = None,
+) -> bool:
+    """Проверить один источник: точка цены или ошибки + счётчики источника. Без commit.
+
+    llm — Claude: для источников method=llm и когда парсер не нашёл цену.
+    """
+    result = check_source(source.url, client, llm, source.method)
     now = utcnow()
     if result.ok:
         price = result.price
@@ -65,6 +74,7 @@ def crawl_source(session: Session, source: Source, client: httpx.Client | None =
                 sale_price=price.sale_price,
                 effective_price=price.effective_price,
                 availability=price.availability,
+                method=result.method,
                 suspicious=suspicious,
             )
         )
@@ -74,7 +84,9 @@ def crawl_source(session: Session, source: Source, client: httpx.Client | None =
         if source.item.baseline_price is None:  # товар из импорта: первая цена — базовая
             source.item.baseline_price = price.effective_price
     else:
-        session.add(PricePoint(source=source, checked_at=now, error=result.error))
+        session.add(
+            PricePoint(source=source, checked_at=now, error=result.error, method=result.method)
+        )
         source.fail_streak += 1
         source.last_error = result.error
     return result.ok
@@ -84,6 +96,7 @@ def crawl_all(
     session: Session,
     client: httpx.Client | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    llm: LlmExtract | None = None,
 ) -> CrawlReport | None:
     """Обойти все включённые источники неархивных товаров. None — обход уже идёт."""
     if not _lock.acquire(blocking=False):
@@ -91,6 +104,9 @@ def crawl_all(
     own = client is None
     client = client or httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
     report = CrawlReport()
+    if llm is None:
+        extractor = Extractor(session)
+        llm = extractor if extractor.available else None
     last_hit: dict[str, float] = {}
     try:
         sources = session.scalars(
@@ -102,7 +118,7 @@ def crawl_all(
             wait = last_hit.get(source.domain, 0) + DOMAIN_DELAY - time.monotonic()
             if wait > 0:
                 sleep(wait)
-            ok = crawl_source(session, source, client)
+            ok = crawl_source(session, source, client, llm)
             last_hit[source.domain] = time.monotonic()
             report.checked += 1
             if not ok:

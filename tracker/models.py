@@ -156,6 +156,18 @@ class AppSettings(Base):
     llm_daily_limit: Mapped[int] = mapped_column(Integer, default=20)
 
 
+class LlmCall(Base):
+    """Вызовы Claude: для дневного лимита и разбора ошибок."""
+
+    __tablename__ = "llm_call"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    called_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow, index=True)
+    url: Mapped[str] = mapped_column(Text)
+    ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class NotificationStatus(enum.StrEnum):
     PENDING = "pending"  # ждёт отправки (например, тихие часы)
     SENT = "sent"

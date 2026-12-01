@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     # Сколько ежедневных копий хранить рядом с базой
     backup_keep: int = 14
 
+    # Запасной вариант через Claude: claude-cli — `claude -p` под аккаунтом пользователя
+    # (вход: claude setup-token → CLAUDE_CODE_OAUTH_TOKEN); off — не использовать
+    llm: Literal["off", "claude-cli"] = "claude-cli"
+    llm_command: str = "claude"
+    llm_model: str = "haiku"
+
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
 

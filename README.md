@@ -15,6 +15,7 @@
 - Защита от ошибок разбора: скачок цены больше 40 % за проверку не учитывается, пока не подтвердится.
 - Вход по паролю, ограничение попыток; ночные резервные копии с шифрованием и отправкой в приватный git-репозиторий.
 - Экспорт и импорт списка товаров в TOML.
+- Запасной вариант на Claude: если парсер не нашёл цену на странице, её читает Claude под вашим аккаунтом (с дневным лимитом вызовов).
 
 Сайты с защитой от ботов (например, dns-shop.ru, onlinetrade.ru) не поддерживаются: трекер не запускает браузер.
 
@@ -28,7 +29,7 @@
 2. Склонируйте трекер и заполните настройки:
    ```bash
    git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
-   git checkout v1.0.0
+   git checkout v1.1.0
    cp .env.example .env
    ```
 3. Пароль и секрет сессии (вывод вставьте в `.env` целиком):
@@ -38,6 +39,7 @@
    docker compose run --rm --entrypoint tracker app secret-key
    ```
 4. В `.env` поставьте `TRACKER_ENV=prod`, впишите токен бота и chat id (бота создаёт @BotFather; chat id — например, через @userinfobot).
+   Для запасного разбора через Claude выполните `claude setup-token` на компьютере, где вы вошли в Claude Code, и впишите токен в `CLAUDE_CODE_OAUTH_TOKEN` (без него трекер работает только парсерами).
 5. Запуск: `docker compose up -d`. Откройте `https://<ваш поддомен>`, войдите и добавьте товары (или импортируйте TOML на странице «Настройки»).
 
 Проверить связь с Telegram: «Настройки» → «Отправить тестовое сообщение».
@@ -52,6 +54,8 @@
 | `TRACKER_PASSWORD_HASH`, `TRACKER_SECRET_KEY` | хэш пароля и секрет cookie (команды выше) |
 | `TRACKER_TELEGRAM_BOT_TOKEN`, `TRACKER_TELEGRAM_CHAT_ID` | бот и чат для уведомлений |
 | `TRACKER_BACKUP_AGE_RECIPIENT` | публичный ключ [age](https://age-encryption.org) для шифрования копий |
+| `TRACKER_LLM`, `TRACKER_LLM_MODEL` | `claude-cli` — запасной разбор через Claude (модель по умолчанию `haiku`); `off` — выключить |
+| `CLAUDE_CODE_OAUTH_TOKEN` | токен входа в ваш аккаунт Claude (`claude setup-token`) |
 | `TRACKER_BACKUP_GIT_REMOTE`, `TRACKER_BACKUP_SSH_KEY` | приватный репозиторий для копий и ключ доступа к нему |
 
 Расписание обходов и сводок, тихие часы и содержание сводки меняются в интерфейсе («Настройки»).
