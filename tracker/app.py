@@ -26,11 +26,12 @@ from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.crawl as crawl_module
-from tracker import __version__, auth, scheduler
+from tracker import __version__, auth, llm, scheduler
 from tracker.backup import BackupError, run_backup
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
 from tracker.db import SessionLocal
+from tracker.llm import Extractor
 from tracker.models import (
     AppSettings,
     Availability,
@@ -38,6 +39,7 @@ from tracker.models import (
     Item,
     PricePoint,
     Source,
+    SourceMethod,
     ThresholdType,
     utcnow,
 )
@@ -193,12 +195,14 @@ def render_item(
     error: str | None = None,
     url: str = "",
     settings_error: str | None = None,
+    offer_llm: bool = False,
 ):
     """Страница товара; при ошибке — с её текстом (и введённой ссылкой для источника)."""
+    context = {"item": item, "error": error, "url": url, "settings_error": settings_error}
     return templates.TemplateResponse(
         request,
         "item.html",
-        {"item": item, "error": error, "url": url, "settings_error": settings_error},
+        context | {"offer_llm": offer_llm},
         status_code=400 if error or settings_error else 200,
     )
 
@@ -221,8 +225,13 @@ def add_source(
     session: SessionDep,
     item_id: int,
     url: Annotated[str, Form(min_length=1)],
+    use_llm: Annotated[bool, Form()] = False,
 ):
-    """Пробное сканирование: источник сохраняется, только если цена нашлась."""
+    """Пробное сканирование: источник сохраняется, только если цена нашлась.
+
+    Парсер не нашёл цену на открывшейся странице → предлагаем Claude (use_llm=true):
+    такой источник и дальше проверяется через Claude.
+    """
     item = get_item(session, item_id)
     url = clean_url(url)
     if urlparse(url).scheme not in ("http", "https"):
@@ -230,15 +239,24 @@ def add_source(
     if session.scalar(select(Source).where(Source.url == url)):
         return render_item(request, item, "эта ссылка уже добавлена", url)
 
-    result = check_source(url)
+    if use_llm:
+        extractor = Extractor(session)
+        result = check_source(
+            url, llm=extractor if extractor.available else None, method=SourceMethod.LLM
+        )
+        session.commit()  # вызов Claude учитывается в лимите, даже неудачный
+    else:
+        result = check_source(url)
     if not result.ok:
-        return render_item(request, item, result.error, url)
+        offer = result.llm_could_help and Extractor(session).available
+        return render_item(request, item, result.error, url, offer_llm=offer)
 
     price = result.price
     source = Source(
         item=item,
         url=url,
         domain=domain_of(url),
+        method=result.method,
         last_success_at=utcnow(),
     )
     session.add(
@@ -248,6 +266,7 @@ def add_source(
             sale_price=price.sale_price,
             effective_price=price.effective_price,
             availability=price.availability,
+            method=result.method,
         )
     )
     if item.baseline_price is None:
@@ -350,6 +369,11 @@ def render_settings(
         "backup_files": backup_files(),
         "backup_encrypted": bool(env.backup_age_recipient),
         "backup_git": bool(env.backup_git_remote),
+    }
+    session = Session.object_session(settings)  # та же сессия, что у запроса
+    context |= {
+        "llm_available": Extractor(session).available,
+        "llm_calls_today": llm.calls_today(session),
     }
     status = 400 if error or import_error else 200
     return templates.TemplateResponse(request, "settings.html", context, status_code=status)

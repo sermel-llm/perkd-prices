@@ -282,3 +282,35 @@ def test_version_in_footer(client):
     from tracker import __version__
 
     assert f"perkd-prices {__version__}" in client.get("/").text
+
+
+def test_add_source_offers_claude_when_parser_fails(client, monkeypatch):
+    from tracker.llm import parse_reply
+
+    url = "https://shop.example/p/1"
+    page = "<html><body>Цена 4 990 ₽</body></html>"
+
+    class Fake:
+        available = True
+
+        def __init__(self, session):
+            pass
+
+        def __call__(self, u, h):
+            return parse_reply('{"regular_price": 4990}')
+
+    monkeypatch.setattr("tracker.app.Extractor", Fake)
+    client.post("/categories", data={"name": "Инструмент"})
+    client.post("/items", data={"name": "Дрель", "category_id": 1})
+    with respx.mock:
+        respx.get(url).respond(200, text=page)
+        r = client.post("/items/1/sources", data={"url": url})
+        assert "Попробовать через Claude" in r.text
+        r = client.post("/items/1/sources", data={"url": url, "use_llm": "true"})
+    assert r.status_code == 200
+    page_html = client.get("/items/1").text
+    assert "🤖 Claude" in page_html and format_rub(499000) in page_html
+
+
+def test_settings_shows_claude_status(client):
+    assert "Claude не подключён" in client.get("/settings").text
