@@ -36,6 +36,20 @@ def best_price(item: Item) -> BestPrice | None:
     return min(in_stock or candidates, key=lambda c: c.price, default=None)
 
 
+def all_time_low(item: Item) -> BestPrice | None:
+    """Исторический минимум товара: самая низкая цена в наличии за всё время."""
+    points = [
+        BestPrice(p.effective_price, source, p)
+        for source in item.sources
+        for p in source.prices
+        if p.error is None
+        and p.effective_price
+        and not p.suspicious
+        and p.availability == Availability.IN_STOCK
+    ]
+    return min(points, key=lambda c: (c.price, c.point.checked_at), default=None)
+
+
 def threshold_price(item: Item) -> int | None:
     """Порог в копейках: цена, ниже которой товар попадает в уведомления.
 

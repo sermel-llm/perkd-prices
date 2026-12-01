@@ -106,3 +106,22 @@ def test_chart_data():
     assert data["baseline"] == 100
     [day] = data["days"]  # обе точки в один день → минимум 95 ₽
     assert (day["price"], day["store"]) == (95, "a.ru")
+
+
+def test_all_time_low_ignores_suspicious_and_out_of_stock():
+    from tracker.pricing import all_time_low
+
+    item = Item(name="x")
+    source = Source(item=item, url="https://a.ru/1", domain="a.ru")
+    t = datetime(2026, 11, 1, tzinfo=UTC)
+    source.prices = [
+        PricePoint(effective_price=500, checked_at=t, availability=Availability.IN_STOCK),
+        PricePoint(effective_price=100, checked_at=t, availability=Availability.OUT_OF_STOCK),
+        PricePoint(
+            effective_price=200, checked_at=t, suspicious=True, availability=Availability.IN_STOCK
+        ),
+        PricePoint(effective_price=400, checked_at=t, availability=Availability.IN_STOCK),
+    ]
+    low = all_time_low(item)
+    assert low.price == 400 and low.source is source
+    assert all_time_low(Item(name="пусто")) is None

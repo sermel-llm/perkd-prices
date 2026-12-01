@@ -21,6 +21,7 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
@@ -37,6 +38,7 @@ from tracker.models import (
     Availability,
     Category,
     Item,
+    NotificationLog,
     PricePoint,
     Source,
     SourceMethod,
@@ -46,7 +48,7 @@ from tracker.models import (
 from tracker.notify import service as notify_service
 from tracker.notify import telegram
 from tracker.parsers.base import parse_price
-from tracker.pricing import best_price, chart_data, latest_point, threshold_price
+from tracker.pricing import all_time_low, best_price, chart_data, latest_point, threshold_price
 from tracker.settings import get_settings
 from tracker.toml_io import export_items, import_items
 from tracker.urls import clean_url, domain_of
@@ -109,7 +111,58 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     context["report"] = crawl_module.last_report
     context["next_crawl"] = scheduler.next_crawl()
     context["next_digest"] = scheduler.next_digest()
+    items = [i for c in categories for i in c.items if not i.archived]
+    sources = [s for i in items for s in i.sources]
+    below = 0
+    for item in items:
+        best, limit = best_price(item), threshold_price(item)
+        below += bool(best and limit and best.price <= limit)
+    context["stats"] = {
+        "items": len(items),
+        "sources": len(sources),
+        "shops": len({s.domain for s in sources}),
+        "with_threshold": sum(1 for i in items if threshold_price(i)),
+        "below": below,
+        "errors": sum(1 for s in sources if s.last_error),
+    }
+    context["journal"] = recent_notifications(session, 8)
     return templates.TemplateResponse(request, "index.html", context)
+
+
+def journal_text(row: NotificationLog) -> str:
+    """Сообщение Telegram → одна строка: без HTML и эмодзи в начале; у сводки — заголовок."""
+    lines = [
+        re.sub(r"^\W+", "", Markup(line).striptags()).strip()
+        for line in row.text.split("\n")
+        if line.strip()
+    ]
+    lines = [line for line in lines if line]
+    take = 1 if row.kind == "digest" else 2
+    return " · ".join(lines[:take])[:160]
+
+
+def recent_notifications(session: Session, limit: int) -> list[dict]:
+    """Последние сообщения из очереди Telegram — для журнала и страницы «События»."""
+    rows = session.scalars(
+        select(NotificationLog).order_by(NotificationLog.created_at.desc()).limit(limit)
+    ).all()
+    return [
+        {
+            "at": row.sent_at or row.created_at,
+            "kind": row.kind,
+            "status": row.status,
+            # Текст для Telegram с HTML-разметкой → первая строка без тегов
+            "text": journal_text(row),
+            "error": row.error,
+        }
+        for row in rows
+    ]
+
+
+@app.get("/events", response_class=HTMLResponse)
+def events_page(request: Request, session: SessionDep):
+    context = {"events": recent_notifications(session, 100), "report": crawl_module.last_report}
+    return templates.TemplateResponse(request, "events.html", context)
 
 
 @app.post("/categories")
@@ -157,6 +210,40 @@ def format_local(moment: datetime | None) -> str:
 templates.env.filters["local"] = format_local
 
 
+def format_local_time(moment: datetime | None) -> str:
+    """Только время, «14:00» — для строки состояния."""
+    return format_local(moment)[-5:] if moment else "—"
+
+
+templates.env.filters["local_time"] = format_local_time
+
+
+def icon(name: str, cls: str = "") -> Markup:
+    """Иконка Lucide из спрайта /static/icons.svg."""
+    return Markup(
+        f'<svg class="icon {escape(cls)}" aria-hidden="true">'
+        f'<use href="/static/icons.svg#{escape(name)}"></use></svg>'
+    )
+
+
+def delta_percent(price: int | None, baseline: int | None) -> float | None:
+    """Изменение цены от базовой в процентах: −3.3 — подешевело."""
+    if not price or not baseline:
+        return None
+    return (price - baseline) / baseline * 100
+
+
+def format_delta(value: float | None) -> str:
+    if value is None:
+        return "—"
+    return f"{value:+.1f}%".replace(".", ",").replace("-", "−")
+
+
+templates.env.filters["delta"] = format_delta
+templates.env.globals.update(icon=icon, delta_percent=delta_percent)
+templates.env.globals["next_runs"] = lambda: (scheduler.next_crawl(), scheduler.next_digest())
+
+
 def format_percent(hundredths: int) -> str:
     """750 → «7,5», 1000 → «10» (порог хранится в сотых долях процента)."""
     return f"{hundredths / 100:g}".replace(".", ",")
@@ -164,6 +251,7 @@ def format_percent(hundredths: int) -> str:
 
 templates.env.filters["percent"] = format_percent
 templates.env.globals.update(
+    all_time_low=all_time_low,
     best_price=best_price,
     chart_data=lambda item: chart_data(item, get_settings().timezone),
     latest_point=latest_point,

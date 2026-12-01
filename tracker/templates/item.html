@@ -1,159 +1,219 @@
 {% extends "base.html" %}
-{% block title %}{{ item.name }} — Трекер цен{% endblock %}
+{% block title %}{{ item.name }}{% endblock %}
 {% block content %}
-<p><a href="/">← Все товары</a> · {{ item.category.name }}</p>
-<h2>{{ item.name }}</h2>
 {% set best = best_price(item) %}
 {% set limit = threshold_price(item) %}
-<p>
-  Лучшая цена: <strong {% if best and limit and best.price <= limit %}class="good"{% endif %}>{{ best.price | rub if best else "—" }}</strong>
-  {% if best %}({{ best.source.domain }}){% endif %}
-  · базовая (при добавлении): {{ item.baseline_price | rub }}
-</p>
+{% set low = all_time_low(item) %}
+{% set delta = delta_percent(best.price if best else None, item.baseline_price) %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="/">prices</a> / {{ item.category.name }}</div>
+    <h1>{{ item.name }}</h1>
+  </div>
+  <span class="spacer"></span>
+  <form method="post" action="/items/{{ item.id }}/delete"
+        onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">
+    <button class="btn danger">{{ icon("trash-2") }}Удалить товар</button>
+  </form>
+</div>
 
-<h3>Уведомления</h3>
-{% if settings_error %}<p class="error">⚠️ {{ settings_error }}</p>{% endif %}
-<form method="post" action="/items/{{ item.id }}/settings">
-  <label>Порог:
-    <select name="threshold_type">
-      <option value="" {% if not item.threshold_type %}selected{% endif %}>нет</option>
-      <option value="rub" {% if item.threshold_type == "rub" %}selected{% endif %}>цена ниже, ₽</option>
-      <option value="percent" {% if item.threshold_type == "percent" %}selected{% endif %}>снижение от базовой, %</option>
-    </select>
-  </label>
-  <input name="threshold_value" size="10"
-         value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
-  <label><input type="checkbox" name="in_digest" value="true" {% if item.in_digest %}checked{% endif %}> в сводке</label>
-  <button>Сохранить</button>
-</form>
-{% if limit %}<p class="muted">Уведомлю, когда цена станет {{ limit | rub }} или ниже.</p>{% endif %}
+<div class="stats">
+  <div class="card stat">
+    <div class="label">Лучшая цена</div>
+    <div class="value {% if best and limit and best.price <= limit %}text-ok{% endif %}">{{ best.price | rub if best else "—" }}</div>
+    <div class="hint">{% if best %}{{ best.source.domain }} · {{ availability_labels[best.point.availability] }}{% else %}цены ещё нет{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Базовая</div>
+    <div class="value">{{ item.baseline_price | rub }}</div>
+    <div class="hint {% if delta and delta < 0 %}text-ok{% elif delta and delta > 0 %}text-err{% endif %}">
+      {% if delta is not none %}сейчас {{ delta | delta }}{% else %}цена при добавлении{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Исторический минимум</div>
+    <div class="value">{{ low.price | rub if low else "—" }}</div>
+    <div class="hint">{% if low %}{{ low.point.checked_at | local }} · {{ low.source.domain }}{% else %}за всё время{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Порог</div>
+    <div class="value {% if not limit %}faint{% endif %}">{{ limit | rub if limit else "—" }}</div>
+    <div class="hint">
+      {% if item.threshold_type == "percent" %}−{{ item.threshold_value | percent }}% от базовой
+      {% elif item.threshold_type == "rub" %}задан в рублях
+      {% else %}не задан{% endif %}</div>
+  </div>
+</div>
 
-<h3>Источники</h3>
-<table>
-  <tr><th>Магазин</th><th>Цена</th><th>Наличие</th><th>Проверено</th><th></th></tr>
-  {% for source in item.sources %}
-    {% set last = latest_point(source) %}
-    <tr>
-      <td>
-        <a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
-        {% if source.method == "llm" %}
-          <span class="muted" title="цену извлекает Claude">🤖 Claude</span>
-        {% elif last and last.method == "llm" %}
-          <span class="muted" title="парсер не справился, цену нашёл Claude">🤖 через Claude</span>
-        {% endif %}
-        {% if source.last_error %}
-          <span class="error" title="{{ source.last_error }}">⚠️ {{ source.last_error }}</span>
-        {% endif %}
-      </td>
-      <td>
-        {% if last and last.sale_price %}
-          <s class="muted">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
-        {% elif last %}
-          {{ last.regular_price | rub }}
-        {% else %}—{% endif %}
-      </td>
-      <td>{{ availability_labels[last.availability] if last else "—" }}</td>
-      <td class="muted">
-        {{ source.last_success_at | local }}
-      </td>
-      <td>
-        <form method="post" action="/sources/{{ source.id }}/delete"
-              onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
-          <button>Удалить</button>
-        </form>
-      </td>
-    </tr>
-  {% else %}
-    <tr><td colspan="5" class="muted">Пока нет источников.</td></tr>
-  {% endfor %}
-</table>
-
-<h3>Динамика цены по рынку</h3>
 {% set chart = chart_data(item) %}
-{% if chart.days %}
-  <p class="muted">Самая низкая цена за день среди всех магазинов; подпись — где она была.</p>
-  <canvas id="price-chart" height="110"></canvas>
-  <script src="/static/chart.umd.min.js"></script>
-  <script>
-    const chart = {{ chart | tojson }};
-    const rub = (v) => v.toLocaleString("ru-RU") + " ₽";
-    const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
-    const labels = chart.days.map((d) => day(d.date));
-    const flat = (y) => labels.map(() => y);
-    const datasets = [{
-      label: "минимум за день",
-      data: chart.days.map((d) => d.price),
-      borderColor: "#2563eb", backgroundColor: "#2563eb", borderWidth: 2,
-      pointRadius: 4, tension: 0.2, order: 0,
-    }];
-    const ref = (label, y, color) => ({
-      label, data: flat(y), borderColor: color, backgroundColor: color,
-      borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, order: 1,
-    });
-    if (chart.threshold) datasets.push(ref("порог", chart.threshold, "#1b7a2e"));
-    if (chart.baseline) datasets.push(ref("базовая", chart.baseline, "#999"));
-
-    // Подпись магазина над каждой точкой (если точек немного, чтобы не было каши)
-    const storeLabels = {
-      id: "storeLabels",
-      afterDatasetsDraw(c) {
-        if (chart.days.length > 31) return;
-        const meta = c.getDatasetMeta(0);
-        const ctx = c.ctx;
-        ctx.save();
-        ctx.font = "11px system-ui, sans-serif";
-        ctx.fillStyle = "#555";
-        ctx.textAlign = "center";
-        meta.data.forEach((pt, i) => ctx.fillText(chart.days[i].store, pt.x, pt.y - 10));
-        ctx.restore();
-      },
-    };
-
-    new Chart(document.getElementById("price-chart"), {
-      type: "line",
-      data: { labels, datasets },
-      plugins: [storeLabels],
-      options: {
-        layout: { padding: { top: 16 } },
-        scales: { y: { ticks: { callback: rub }, grace: "5%" } },
-        plugins: {
-          tooltip: {
-            callbacks: {
-              label: (ctx) => {
-                if (ctx.datasetIndex !== 0) return `${ctx.dataset.label}: ${rub(ctx.parsed.y)}`;
-                const d = chart.days[ctx.dataIndex];
-                return `${rub(d.price)} — ${d.store}` + (d.in_stock ? "" : " (нет в наличии)");
+<section class="card panel">
+  <div class="panel-head">
+    <div><h2>Минимум по рынку</h2>
+      <div class="desc" style="margin-top:6px">Самая низкая цена за день среди всех магазинов</div></div>
+  </div>
+  {% if chart.days %}
+    <div style="padding:16px 16px 8px;height:260px"><canvas id="price-chart"></canvas></div>
+    <div class="panel-foot sub">
+      {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёная зона, выше — красная.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
+      Пунктир серым — базовая цена.
+    </div>
+    <script src="/static/chart.umd.min.js"></script>
+    <script>
+    (() => {
+      const chart = {{ chart | tojson }};
+      const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+      const rub = (v) => v.toLocaleString("ru-RU") + " ₽";
+      const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
+      const price = chart.days.map((d) => d.price);
+      const limit = chart.threshold;
+      const red = "#ef4444", green = "#22c55e", neutral = css("--fg");
+      // Нет порога — одна нейтральная зона; есть — граница проходит по порогу
+      const base = limit ?? Math.min(...price);
+      const colorOf = (y) => (limit == null ? neutral : y <= limit ? green : red);
+      // Градиент как в shadcn Area Chart: плотнее у линии, прозрачнее к границе зоны
+      const grad = (ctx, color, up) => {
+        const area = ctx.chart.chartArea;
+        if (!area) return color;
+        const y = ctx.chart.scales.y.getPixelForValue(base);
+        const g = ctx.chart.ctx.createLinearGradient(0, up ? area.top : y, 0, up ? y : area.bottom);
+        const strong = color.startsWith("#") && color.length === 7 ? color + "cc" : color;
+        const weak = color.startsWith("#") && color.length === 7 ? color + "1a" : "transparent";
+        g.addColorStop(0, up ? strong : weak);
+        g.addColorStop(1, up ? weak : strong);
+        return g;
+      };
+      const line = (label, y, color) => ({
+        label, data: price.map(() => y), borderColor: color, borderDash: [4, 4],
+        borderWidth: 1, pointRadius: 0, pointHoverRadius: 0,
+      });
+      const datasets = [{
+        label: "минимум за день", data: price, borderWidth: 2,
+        cubicInterpolationMode: "monotone",
+        pointRadius: (c) => (c.dataIndex === price.length - 1 ? 4 : 0),
+        pointHoverRadius: 5, pointBorderWidth: 0,
+        pointBackgroundColor: (c) => colorOf(price[c.dataIndex]),
+        segment: { borderColor: (c) => colorOf((c.p0.parsed.y + c.p1.parsed.y) / 2) },
+        borderColor: colorOf(price[price.length - 1]),
+        fill: limit == null
+          ? { target: "start", above: (c) => grad(c, "#71717a", true) }
+          : { target: { value: limit }, above: (c) => grad(c, red, true), below: (c) => grad(c, green, false) },
+      }];
+      if (limit != null) datasets.push(line("порог", limit, green));
+      if (chart.baseline) datasets.push(line("базовая", chart.baseline, css("--faint")));
+      const font = { family: "Geist, system-ui, sans-serif", size: 12 };
+      new Chart(document.getElementById("price-chart"), {
+        type: "line",
+        data: { labels: chart.days.map((d) => day(d.date)), datasets },
+        options: {
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: css("--panel"), borderColor: css("--border"), borderWidth: 1,
+              titleColor: css("--fg"), bodyColor: css("--fg"), padding: 10, cornerRadius: 8,
+              displayColors: false, titleFont: { ...font, weight: "600" }, bodyFont: font,
+              callbacks: {
+                label: (c) => {
+                  if (c.datasetIndex !== 0) return `${c.dataset.label}: ${rub(c.parsed.y)}`;
+                  const d = chart.days[c.dataIndex];
+                  return `${rub(d.price)} · ${d.store}` + (d.in_stock ? "" : " (нет в наличии)");
+                },
               },
             },
           },
+          scales: {
+            x: { grid: { display: false }, border: { display: false }, ticks: { color: css("--muted"), font, padding: 8 } },
+            y: { grid: { color: css("--border") }, border: { display: false }, grace: "8%",
+                 ticks: { color: css("--muted"), font, padding: 8, maxTicksLimit: 5, callback: rub } },
+          },
         },
-      },
-    });
-  </script>
-{% else %}
-  <p class="muted">График появится после первых проверок цены.</p>
-{% endif %}
+      });
+    })();
+    </script>
+  {% else %}
+    <div class="empty">График появится после первых проверок цены.</div>
+  {% endif %}
+</section>
 
-<h3>Добавить источник</h3>
-<p class="muted">Ссылка сразу проверяется: сохраняется, только если цена нашлась.</p>
-{% if error %}<p class="error">⚠️ Не удалось добавить: {{ error }}</p>{% endif %}
-{% if offer_llm %}
-<form method="post" action="/items/{{ item.id }}/sources">
-  <input type="hidden" name="url" value="{{ url }}">
-  <input type="hidden" name="use_llm" value="true">
-  <p class="muted">Страница открылась, но парсер не нашёл цену. Claude может прочитать её сам
-    (медленнее, расходует дневной лимит вызовов).</p>
-  <button>🤖 Попробовать через Claude</button>
-</form>
-{% endif %}
-<form method="post" action="/items/{{ item.id }}/sources">
-  <input name="url" type="url" value="{{ url }}" placeholder="https://..." required size="60">
-  <button>Проверить и добавить</button>
-</form>
+<div class="grid-2">
+  <section class="card panel">
+    <div class="panel-head"><h2>Источники</h2><span class="count">{{ item.sources | length }}</span></div>
+    {% if item.sources %}
+    <table>
+      <thead><tr><th>Магазин</th><th class="r">Цена</th><th>Наличие</th><th class="hide-sm">Проверено</th><th></th></tr></thead>
+      <tbody>
+      {% for source in item.sources | sort(attribute="domain") %}
+        {% set last = latest_point(source) %}
+        <tr>
+          <td>
+            <span class="nowrap"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
+            {% if best and best.source.id == source.id %}<span class="badge ok">лучшая</span>{% endif %}
+            {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
+            {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}через Claude</span>{% endif %}</span>
+            {% if source.last_error %}<div class="sub text-err">{{ source.last_error }}</div>{% endif %}
+          </td>
+          <td class="r num nowrap">
+            {% if last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
+            {% elif last %}{{ last.regular_price | rub }}
+            {% else %}<span class="faint">—</span>{% endif %}
+          </td>
+          <td class="nowrap">
+            {% if source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
+            {% elif last and last.availability == "in_stock" %}<span class="badge ok">в наличии</span>
+            {% elif last %}<span class="badge">{{ availability_labels[last.availability] }}</span>
+            {% else %}<span class="faint">—</span>{% endif %}
+          </td>
+          <td class="hide-sm sub num nowrap">{{ source.last_success_at | local }}</td>
+          <td class="r">
+            <form method="post" action="/sources/{{ source.id }}/delete"
+                  onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
+              <button class="btn ghost sm" title="Удалить источник" aria-label="Удалить источник">{{ icon("x") }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <div class="empty">Пока нет источников — добавьте ссылку на товар в магазине.</div>
+    {% endif %}
+    <div class="panel-foot body" style="padding:12px 16px">
+      {% if error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>Не удалось добавить: {{ error }}</span></div>{% endif %}
+      {% if offer_llm %}
+        <form method="post" action="/items/{{ item.id }}/sources" class="row">
+          <input type="hidden" name="url" value="{{ url }}">
+          <input type="hidden" name="use_llm" value="true">
+          <span class="sub" style="flex:1;min-width:220px">Страница открылась, но парсер не нашёл цену. Claude может прочитать её сам (медленнее, расходует дневной лимит).</span>
+          <button class="btn">{{ icon("sparkles") }}Попробовать через Claude</button>
+        </form>
+      {% endif %}
+      <form method="post" action="/items/{{ item.id }}/sources" class="row">
+        <input name="url" type="url" value="{{ url }}" placeholder="https://… ссылка на товар в магазине" required style="flex:1;min-width:220px">
+        <button class="btn primary">{{ icon("plus") }}Проверить и добавить</button>
+      </form>
+      <div class="sub">Ссылка сразу проверяется и сохраняется, только если цена нашлась.</div>
+    </div>
+  </section>
 
-<h3>Опасная зона</h3>
-<form method="post" action="/items/{{ item.id }}/delete"
-      onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">
-  <button>Удалить товар</button>
-</form>
+  <section class="card panel">
+    <div class="panel-head"><h2>Уведомления</h2></div>
+    <form method="post" action="/items/{{ item.id }}/settings" class="body">
+      {% if settings_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ settings_error }}</span></div>{% endif %}
+      <label class="field">Порог
+        <select name="threshold_type">
+          <option value="" {% if not item.threshold_type %}selected{% endif %}>нет</option>
+          <option value="rub" {% if item.threshold_type == "rub" %}selected{% endif %}>цена ниже, ₽</option>
+          <option value="percent" {% if item.threshold_type == "percent" %}selected{% endif %}>снижение от базовой, %</option>
+        </select>
+      </label>
+      <label class="field">Значение
+        <input name="threshold_value" inputmode="decimal"
+               value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
+      </label>
+      <label class="check"><input type="checkbox" name="in_digest" value="true" {% if item.in_digest %}checked{% endif %}> В ежедневной сводке</label>
+      {% if limit %}<div class="sub">Уведомлю, когда цена станет {{ limit | rub }} или ниже.</div>{% endif %}
+      <div><button class="btn primary">Сохранить</button></div>
+    </form>
+  </section>
+</div>
 {% endblock %}

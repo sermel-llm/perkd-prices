@@ -28,6 +28,7 @@
 | `tracker/scheduler.py` | расписание из настроек (перестраивается при сохранении) |
 | `tracker/backup.py` | копия SQLite → шифрование age → `git push` |
 | `tracker/toml_io.py` | экспорт и импорт товаров |
+| `tracker/templates/`, `tracker/static/` | шаблоны страниц; стиль `perkd.css` (общий для модулей perkd), шрифты Geist (OFL), иконки Lucide (`icons.svg`, ISC), Chart.js |
 | `migrations/` | изменения структуры базы (Alembic) |
 
 Основные решения:
