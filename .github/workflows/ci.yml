@@ -26,3 +26,32 @@ jobs:
 
       - name: Tests
         run: pytest -q
+
+  image:
+    # Образ собирается так же, как на сервере, и запускается: проверка, что он стартует
+    # (копия БД, миграции, uvicorn) и отдаёт страницы и статику
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t perkd-prices:ci .
+
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 8000:8000 \
+            -e TRACKER_ENV=dev -e TRACKER_LLM=off \
+            -e TRACKER_SCHEDULER_ENABLED=false -e TRACKER_COOKIE_SECURE=false \
+            perkd-prices:ci
+          for i in $(seq 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/health | grep -q '"status":"ok"'
+          for path in / /settings /events /static/perkd.css /static/icons.svg \
+                      /static/fonts/Geist-Variable.woff2 /static/chart.umd.min.js; do
+            curl -sf -o /dev/null "localhost:8000$path" || { echo "FAIL $path"; exit 1; }
+          done
+          docker exec app claude --version
+          docker exec app test -f /data/tracker.db
+
+      - name: Logs on failure
+        if: failure()
+        run: docker logs app || true

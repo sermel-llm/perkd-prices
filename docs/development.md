@@ -76,7 +76,7 @@ ruff check . && ruff format --check . && pytest -q
 
 1. Ветка от `main` (`feature/…`, `fix/…`, `docs/…`).
 2. Изменилась модель данных → миграция: `alembic revision --autogenerate -m "что изменилось"`, проверить сгенерированный файл.
-3. Pull request → CI (ruff + pytest) → слияние в `main` (squash).
+3. Pull request → CI: `checks` (ruff + pytest) и `image` (сборка Docker-образа, запуск и проверка страниц) → слияние в `main` (squash, только при зелёном CI).
 4. Выпуск: версия в `pyproject.toml` и `tracker/__init__.py`, раздел в `CHANGELOG.md`, затем
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z: кратко" && git push origin vX.Y.Z
