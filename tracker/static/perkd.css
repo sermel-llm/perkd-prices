@@ -9,6 +9,7 @@
   --danger: #dc2626; --danger-soft: #fee2e2;
   --info: #2563eb;
   --radius: 8px;
+  --gap: 16px;   /* модульная сетка: один зазор для всех колонок и рядов */
   --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
   color-scheme: light dark;
@@ -86,7 +87,9 @@ input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--info) 40
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* Карточки-метрики */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+/* Модульная сетка 4 колонки: метрики задают колонки, области ниже выравниваются по ним */
+.stats, .grid-2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.stats { margin-bottom: var(--gap); }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
 .stat { padding: 14px 16px; }
 .stat .label { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; }
@@ -94,7 +97,7 @@ input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--info) 40
 .stat .hint { font-size: 13px; color: var(--muted); margin-top: 2px; }
 
 /* Панель с заголовком */
-.panel { margin-bottom: 20px; }
+.panel { margin-bottom: var(--gap); }
 .panel-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .panel-head h2 { font-size: 16px; line-height: 1; margin: 0; font-weight: 600; letter-spacing: -.01em; }
 .panel-head .desc { font-size: 13px; color: var(--muted); }
@@ -131,7 +134,9 @@ td.r, th.r { text-align: right; }
 .alert { display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid; font-size: 13px; margin-bottom: 16px; }
 .alert.warn { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); color: var(--warn); }
 
-.grid-2 { display: grid; grid-template-columns: minmax(0,3fr) minmax(260px,1fr); gap: 20px; align-items: start; }
+.grid-2 { align-items: start; }
+.grid-2 > :first-child { grid-column: span 3; }
+.grid-2 > :last-child { grid-column: span 1; }
 footer.foot { max-width: 1200px; margin: 0 auto; padding: 16px 24px 32px; font-family: var(--mono); font-size: 12px; color: var(--faint); display: flex; gap: 16px; }
 
 @media (max-width: 760px) {
@@ -139,6 +144,7 @@ footer.foot { max-width: 1200px; margin: 0 auto; padding: 16px 24px 32px; font-f
   .status { display: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .grid-2 { grid-template-columns: 1fr; }
+  .grid-2 > :first-child, .grid-2 > :last-child { grid-column: auto; }
   .hide-sm { display: none; }
   th, td { padding-left: 10px; padding-right: 10px; }
 }
@@ -167,7 +173,7 @@ input[type="file"] { height: auto; padding: 6px; }
 .check input { margin-top: 2px; }
 .empty { padding: 24px 16px; text-align: center; color: var(--muted); }
 .log .err .icon, .log .ok .icon { width: 13px; height: 13px; vertical-align: -2px; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
 .login { max-width: 360px; margin: 10vh auto; }
 .list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .list li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: var(--muted); }

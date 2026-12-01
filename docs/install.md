@@ -76,7 +76,7 @@ Caddy получит сертификат, как только откроетс�
 
 ```bash
 cd ~ && git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
-git checkout v1.2.0            # последняя версия — в CHANGELOG.md
+git checkout v1.2.1            # последняя версия — в CHANGELOG.md
 cp .env.example .env
 docker compose build
 ```
