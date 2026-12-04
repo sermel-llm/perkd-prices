@@ -147,9 +147,9 @@
         <tr>
           <td>
             <span class="nowrap"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
-            {% if best and best.source.id == source.id %}<span class="badge ok">лучшая</span>{% endif %}
+            {% if best and best.source.id == source.id %}<span class="badge ok">Лучшая</span>{% endif %}
             {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
-            {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}через Claude</span>{% endif %}</span>
+            {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}Через Claude</span>{% endif %}</span>
             {% if source.last_error %}<div class="sub text-err">{{ source.last_error }}</div>{% endif %}
           </td>
           <td class="r num nowrap">
@@ -158,9 +158,9 @@
             {% else %}<span class="faint">—</span>{% endif %}
           </td>
           <td class="nowrap">
-            {% if source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
-            {% elif last and last.availability == "in_stock" %}<span class="badge ok">в наличии</span>
-            {% elif last %}<span class="badge">{{ availability_labels[last.availability] }}</span>
+            {% if source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
+            {% elif last and last.availability == "in_stock" %}<span class="badge ok">В наличии</span>
+            {% elif last %}<span class="badge">{{ availability_labels[last.availability] | capitalize }}</span>
             {% else %}<span class="faint">—</span>{% endif %}
           </td>
           <td class="hide-sm sub num nowrap">{{ source.last_success_at | local }}</td>

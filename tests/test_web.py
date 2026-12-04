@@ -343,3 +343,9 @@ def test_format_delta():
     assert format_delta(delta_percent(2576800, 2663400)) == "−3,3%"
     assert format_delta(delta_percent(110, 100)) == "+10,0%"
     assert format_delta(delta_percent(None, 100)) == "—"
+
+
+def test_favicon_is_public(client):
+    assert client.get("/favicon.ico").headers["content-type"] == "image/vnd.microsoft.icon"
+    assert client.get("/static/favicon.svg").status_code == 200
+    assert 'rel="icon"' in client.get("/").text

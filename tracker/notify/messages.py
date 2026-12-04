@@ -1,12 +1,13 @@
 """Тексты сообщений в Telegram (HTML). Только форматирование — никаких отправок."""
 
+import html
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from tracker.models import Availability, Item, Source
 from tracker.notify.telegram import escape
 from tracker.pricing import best_price, threshold_price
-from tracker.rules import Event, history_min, price_at
+from tracker.rules import Event, _aware, _good, history_min, price_at
 
 Buttons = list[tuple[str, str]]
 
@@ -72,11 +73,47 @@ def crawl_failed(error: str, when: datetime) -> Message:
     return Message(text, [], key=f"crawl-failed:{when:%Y-%m-%dT%H}")
 
 
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """plural(5, "день", "дня", "дней") → «5 дней»."""
+    if n % 10 == 1 and n % 100 != 11:
+        word = one
+    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        word = few
+    else:
+        word = many
+    return f"{n} {word}"
+
+
+def history_span(days: int) -> str:
+    """Сколько времени есть данные: «5 дней», «3 месяца», «2 года»."""
+    days = max(days, 1)
+    if days < 60:
+        return plural(days, "день", "дня", "дней")
+    if days < 730:
+        return plural(days // 30, "месяц", "месяца", "месяцев")
+    return plural(days // 365, "год", "года", "лет")
+
+
+def link(text: str, url: str | None) -> str:
+    """Ссылка в HTML Telegram; без адреса — просто текст."""
+    if not url:
+        return escape(text)
+    return f'<a href="{html.escape(url, quote=True)}">{escape(text)}</a>'
+
+
+def brand_line(perkd_url: str | None, public_url: str | None) -> str:
+    """🟩 perkd / price-tracker — ссылки на perkd и рабочий сервер трекера."""
+    return f"🟩 {link('perkd', perkd_url)} / {link('price-tracker', public_url)}"
+
+
+def _first_seen(item: Item) -> datetime | None:
+    moments = [_aware(p.checked_at) for s in item.sources for p in s.prices if _good(p)]
+    return min(moments, default=None)
+
+
 @dataclass
 class DigestLine:
     item: Item
-    price: int
-    source: Source
     changed: bool
     text: str
 
@@ -87,53 +124,68 @@ def _digest_line(item: Item, now: datetime) -> DigestLine | None:
         return None
     price = best.price
     day_ago = price_at(item, now - timedelta(days=1))
-    month_min = history_min(item, now - timedelta(days=30), now + timedelta(seconds=1))
     all_time = history_min(item, None, now + timedelta(seconds=1))
     limit = threshold_price(item)
 
-    head = f"<b>{escape(item.name)}</b>\n{rub(price)} — {escape(best.source.domain)}"
+    today = f"Сегодня · {rub(price)} · {link(best.source.domain, best.source.url)}"
     if best.point.availability != Availability.IN_STOCK:
-        head += " (нигде нет в наличии)"
-    facts = []
+        today += " (нет в наличии)"
+    lines = [f"<b>{escape(item.name)}</b>", today]
     if day_ago and day_ago != price:
-        arrow = "↓" if price < day_ago else "↑"
-        facts.append(f"{arrow} за сутки {rub(day_ago)} → {rub(price)}")
-    if item.baseline_price:
-        facts.append(f"от базовой {percent_change(price, item.baseline_price)}")
-    if limit is not None:
-        facts.append("✅ ниже порога" if price <= limit else f"порог {rub(limit)}")
+        trend = "🟢" if price < day_ago else "🔴"
+        lines.append(f"Вчера · <s>{rub(day_ago)}</s> · {trend} {percent_change(price, day_ago)}")
+    elif day_ago:
+        lines.append(f"Вчера · <s>{rub(day_ago)}</s> · без изменений")
+    first = _first_seen(item)
+    if all_time is not None and first is not None:
+        span = history_span((now - first).days)
+        lines.append(f"Ист. мин. · {rub(all_time)} · за {span}")
+    badges = []
     if all_time is not None and price <= all_time:
-        facts.append("🔥 исторический минимум")
-    elif month_min is not None and price <= month_min:
-        facts.append("минимум за 30 дней")
-    elif all_time is not None:
-        facts.append(f"ист. минимум {rub(all_time)}")
+        badges.append("🔥 Минимум за всё время")
+    if limit is not None and price <= limit:
+        badges.append("✅ Ниже порога")
+    if badges:
+        lines += badges
 
     changed = bool(day_ago and day_ago != price) or (limit is not None and price <= limit)
-    return DigestLine(item, price, best.source, changed, head + "\n" + " · ".join(facts))
+    return DigestLine(item, changed, "\n".join(lines))
 
 
 def digest(
-    items: list[Item], now: datetime, local_date: str, only_changes: bool, heartbeat: bool
+    items: list[Item],
+    now: datetime,
+    local_date: str,
+    only_changes: bool,
+    heartbeat: bool,
+    perkd_url: str | None = None,
+    public_url: str | None = None,
 ) -> Message | None:
     """Ежедневная сводка. None — отправлять нечего (нет изменений и выключен heartbeat)."""
     lines = [line for item in items if (line := _digest_line(item, now))]
     shown = [line for line in lines if line.changed] if only_changes else lines
-    # Подробности ошибок — в интерфейсе (⚠️ у источника); в сводке только их число
+    # Подробности ошибок — на странице «События»; в сводке только их число и ссылка
     errors = sum(1 for i in items for s in i.sources if s.enabled and s.last_error)
-    errors_line = f"⚠️ Не обработано (ошибки): {errors}" if errors else ""
+    events_url = f"{public_url.rstrip('/')}/events" if public_url else None
+    errors_line = f"⚠️ Ошибок: {errors}. {link('Подробности', events_url)}" if errors else ""
+    brand = brand_line(perkd_url, public_url)
     key = f"digest:{local_date}:{now:%H%M}"
     if not shown:
         if not heartbeat:
             return None  # о сломанных источниках и так приходит отдельное сообщение
         text = f"✅ Трекер работает. За сутки изменений нет ({local_date})."
-        return Message("\n".join(filter(None, [text, errors_line])), [], key=key)
+        return Message("\n".join(filter(None, [brand, text, errors_line])), [], key=key)
 
-    parts = [f"📊 <b>Сводка цен — {local_date}</b>"]
-    parts += [line.text for line in shown]
+    parts = [f"{brand}\n<b>Ежедневная сводка цен — {local_date}</b>"]
+    by_category: dict[str, list[DigestLine]] = {}
+    for line in shown:
+        by_category.setdefault(line.item.category.name, []).append(line)
+    for category, category_lines in by_category.items():
+        parts.append(f"<b>&gt; {escape(category)}</b>")
+        parts += [line.text for line in category_lines]
     if only_changes and len(shown) < len(lines):
-        parts.append(f"<i>Без изменений: {len(lines) - len(shown)} товаров</i>")
+        hidden = len(lines) - len(shown)
+        parts.append(f"<i>Без изменений: {plural(hidden, 'товар', 'товара', 'товаров')}</i>")
     if errors_line:
         parts.append(errors_line)
-    buttons = [(f"{line.item.name[:24]}: {line.source.domain}", line.source.url) for line in shown]
-    return Message("\n\n".join(parts), buttons[:10], key=key)
+    return Message("\n\n".join(parts), [], key=key)

@@ -25,10 +25,10 @@
       <tr>
         <td class="num nowrap sub">{{ e.at | local }}</td>
         <td class="nowrap">
-          {% if e.kind == "urgent" %}<span class="badge ok">{{ icon("trending-down") }}минимум</span>
-          {% elif e.kind == "problem" %}<span class="badge err">{{ icon("triangle-alert") }}сбой</span>
-          {% elif e.kind == "digest" %}<span class="badge">сводка</span>
-          {% else %}<span class="badge">{{ e.kind }}</span>{% endif %}</td>
+          {% if e.kind == "urgent" %}<span class="badge ok">{{ icon("trending-down") }}Минимум</span>
+          {% elif e.kind == "problem" %}<span class="badge err">{{ icon("triangle-alert") }}Сбой</span>
+          {% elif e.kind == "digest" %}<span class="badge">Сводка</span>
+          {% else %}<span class="badge">{{ e.kind | capitalize }}</span>{% endif %}</td>
         <td>{{ e.text }}</td>
         <td class="nowrap">
           {% if e.status == "sent" %}<span class="sub">{{ icon("check") }} отправлено</span>

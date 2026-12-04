@@ -99,6 +99,7 @@ docker compose run --rm --entrypoint tracker app secret-key
 
 1. В @BotFather: `/newbot` → токен в `TRACKER_TELEGRAM_BOT_TOKEN`.
 2. Напишите своему боту любое сообщение, затем узнайте свой chat id (например, через @userinfobot) → `TRACKER_TELEGRAM_CHAT_ID`.
+3. Необязательно: `TRACKER_PUBLIC_URL=https://prices.<домен>` и `TRACKER_PERKD_URL=https://<домен>` — тогда в сводке «perkd / price-tracker» и «Подробности» об ошибках станут ссылками.
 
 **Резервные копии** (рекомендуется):
 

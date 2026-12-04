@@ -44,7 +44,7 @@
   <div>
     <section class="card panel" id="telegram">
       <div class="panel-head"><h2>Telegram</h2><span class="spacer"></span>
-        {% if telegram_ok %}<span class="badge ok">настроен</span>{% else %}<span class="badge err">не настроен</span>{% endif %}</div>
+        {% if telegram_ok %}<span class="badge ok">Настроен</span>{% else %}<span class="badge err">Не настроен</span>{% endif %}</div>
       <div class="body">
         {% if not telegram_ok %}
           <div class="sub">Бот не настроен: в .env нет TRACKER_TELEGRAM_BOT_TOKEN или TRACKER_TELEGRAM_CHAT_ID. После правки .env перезапустите сервис.</div>
@@ -61,8 +61,8 @@
 
     <section class="card panel" id="backup">
       <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
-        {% if backup_encrypted %}<span class="badge ok">шифруются</span>{% else %}<span class="badge err">без шифрования</span>{% endif %}
-        {% if backup_git %}<span class="badge">git</span>{% endif %}</div>
+        {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}
+        {% if backup_git %}<span class="badge">Git</span>{% endif %}</div>
       <div class="body">
         <div class="sub">Каждую ночь в 03:30 и перед каждым запуском новой версии.
           {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}

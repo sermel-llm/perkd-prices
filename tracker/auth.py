@@ -22,7 +22,7 @@ from tracker.settings import Settings, get_settings
 MAX_FAILURES = 5
 WINDOW_SECONDS = 15 * 60
 # Страницы, доступные без входа
-PUBLIC_PATHS = ("/health", "/login", "/static/")
+PUBLIC_PATHS = ("/health", "/login", "/static/", "/favicon.ico")
 
 _hasher = PasswordHasher()
 _failures: dict[str, deque[float]] = defaultdict(deque)

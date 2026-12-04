@@ -150,23 +150,71 @@ def test_digest_content(session):
     )
     make_item(session, [(5000, 30), (5000, 0)], name="Мышь")
     items = session.query(Item).all()
-    message = messages.digest(items, utcnow(), "01.12", only_changes=False, heartbeat=True)
-    assert "Сводка цен — 01.12" in message.text
-    assert "↓ за сутки 28 000 ₽ → 26 000 ₽" in message.text
-    assert "от базовой −7,1%" in message.text and "✅ ниже порога" in message.text
-    assert "Мышь" in message.text
-    assert len(message.buttons) == 2
-    assert "Не обработано" not in message.text  # ошибок нет — строки нет
+    message = messages.digest(
+        items,
+        utcnow(),
+        "01.12",
+        only_changes=False,
+        heartbeat=True,
+        perkd_url="https://perkd.test/",
+        public_url="https://prices.test/",
+    )
+    text = message.text.replace("\xa0", " ")
+    assert text.startswith(
+        '🟩 <a href="https://perkd.test/">perkd</a> / '
+        '<a href="https://prices.test/">price-tracker</a>\n<b>Ежедневная сводка цен — 01.12</b>'
+    )
+    assert "<b>&gt; ПК</b>" in text
+    assert 'Сегодня · 26 000 ₽ · <a href="https://kns.ru/ssd/SSD">kns.ru</a>' in text
+    assert "Вчера · <s>28 000 ₽</s> · 🟢 −7,1%" in text
+    assert "Ист. мин. · 26 000 ₽ · за 1 день" in text
+    assert "🔥 Минимум за всё время\n✅ Ниже порога" in text
+    assert "Вчера · <s>5 000 ₽</s> · без изменений" in text  # Мышь
+    assert message.buttons == []
+    assert "Ошибок" not in text  # ошибок нет — строки нет
 
     only = messages.digest(items, utcnow(), "01.12", only_changes=True, heartbeat=True)
-    assert "Мышь" not in only.text and "Без изменений: 1 товаров" in only.text
+    assert "Мышь" not in only.text and "Без изменений: 1 товар" in only.text
+    assert only.text.startswith("🟩 perkd / price-tracker")  # без адресов — без ссылок
+
+
+def test_digest_price_rise_and_groups(session):
+    make_item(session, [(1000, 30), (1100, 0)], name="Кабель")
+    other = make_item(session, [(2000, 0)], name="Флешка")
+    other.category = Category(name="Накопители")
+    session.commit()
+    text = messages.digest(
+        session.query(Item).all(), utcnow(), "01.12", only_changes=False, heartbeat=True
+    ).text.replace("\xa0", " ")
+    assert "Вчера · <s>1 000 ₽</s> · 🔴 +10,0%" in text
+    assert "Ист. мин. · 1 000 ₽" in text and "Минимум за всё время" not in text.split("Флешка")[0]
+    assert "Флешка" in text and "Вчера" not in text.split("Флешка")[1]  # вчера данных не было
+    assert text.index("<b>&gt; ПК</b>") < text.index("<b>&gt; Накопители")
+
+
+@pytest.mark.parametrize(
+    ("days", "span"),
+    [
+        (0, "1 день"),
+        (2, "2 дня"),
+        (5, "5 дней"),
+        (21, "21 день"),
+        (59, "59 дней"),
+        (90, "3 месяца"),
+        (400, "13 месяцев"),
+        (800, "2 года"),
+        (1900, "5 лет"),
+    ],
+)
+def test_history_span(days, span):
+    assert messages.history_span(days) == span
 
 
 def test_digest_heartbeat_and_silence(session):
     make_item(session, [(5000, 30), (5000, 0)], name="Мышь")
     items = session.query(Item).all()
     beat = messages.digest(items, utcnow(), "01.12", only_changes=True, heartbeat=True)
-    assert beat.text.startswith("✅ Трекер работает")
+    assert beat.text.startswith("🟩 perkd / price-tracker\n✅ Трекер работает")
     assert messages.digest(items, utcnow(), "01.12", only_changes=True, heartbeat=False) is None
 
 
@@ -179,7 +227,7 @@ def test_send_digest_goes_out_even_in_quiet_hours(session, telegram_on, monkeypa
         service, "local_now", lambda: night.astimezone(service.ZoneInfo("Europe/Moscow"))
     )
     assert service.send_digest(session)
-    assert "Сводка цен" in sent_texts(route)[0]
+    assert "Ежедневная сводка цен" in sent_texts(route)[0]
     assert not service.send_digest(session)  # та же сводка в ту же минуту — не дублируется
 
 
@@ -204,7 +252,11 @@ def test_digest_shows_only_error_count(session):
     )
     session.commit()
     message = messages.digest([item], utcnow(), "01.12", only_changes=False, heartbeat=True)
-    assert "⚠️ Не обработано (ошибки): 2" in message.text
+    assert "⚠️ Ошибок: 2. Подробности" in message.text
+    linked = messages.digest(
+        [item], utcnow(), "01.12", only_changes=False, heartbeat=True, public_url="https://p.test/"
+    )
+    assert '⚠️ Ошибок: 2. <a href="https://p.test/events">Подробности</a>' in linked.text
     assert "HTTP 401" not in message.text and "shop0.ru" not in message.text
 
 
@@ -213,4 +265,4 @@ def test_heartbeat_mentions_error_count(session):
     item.sources[0].last_error = "капча"
     session.commit()
     beat = messages.digest([item], utcnow(), "01.12", only_changes=True, heartbeat=True)
-    assert beat.text.endswith("Не обработано (ошибки): 1")
+    assert beat.text.endswith("⚠️ Ошибок: 1. Подробности")
