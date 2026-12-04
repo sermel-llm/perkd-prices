@@ -80,7 +80,7 @@
               <td class="r num hide-sm muted nowrap">{{ limit | rub if limit else "—" }}</td>
               <td class="nowrap">{% if best %}<a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
               <td class="nowrap">
-                {% if best and limit and best.price <= limit %}<span class="badge ok">{{ icon("trending-down") }}ниже порога</span>{% endif %}
+                {% if best and limit and best.price <= limit %}<span class="badge ok">{{ icon("trending-down") }}Ниже порога</span>{% endif %}
                 {% if errors %}<span class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</span>{% endif %}
                 {% if not errors and not (best and limit and best.price <= limit) %}<span class="faint">—</span>{% endif %}
               </td>

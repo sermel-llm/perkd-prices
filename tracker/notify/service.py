@@ -134,8 +134,8 @@ def send_digest(session: Session) -> bool:
     items = session.scalars(
         select(Item)
         .where(Item.archived.is_(False), Item.in_digest.is_(True))
-        .options(selectinload(Item.sources))
-        .order_by(Item.id)
+        .options(selectinload(Item.sources), selectinload(Item.category))
+        .order_by(Item.category_id, Item.id)
     ).all()
     now = local_now()
     message = messages.digest(
@@ -144,6 +144,8 @@ def send_digest(session: Session) -> bool:
         local_date=f"{now:%d.%m}",
         only_changes=settings.digest_only_changes,
         heartbeat=settings.heartbeat,
+        perkd_url=get_settings().perkd_url,
+        public_url=get_settings().public_url,
     )
     if message is None:
         return False

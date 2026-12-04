@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     llm_command: str = "claude"
     llm_model: str = "haiku"
 
+    # Адреса для ссылок в сообщениях: страница perkd и рабочий сервер трекера
+    perkd_url: str | None = None
+    public_url: str | None = None
+
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
 
