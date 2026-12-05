@@ -2,6 +2,11 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 
+## [1.4.1]
+
+### Изменено
+- Настройки: блок GitHub перенесён в левую колонку, под экспорт и импорт; короче пояснения в блоках Claude и GitHub.
+
 ## [1.4.0]
 
 ### Изменено
