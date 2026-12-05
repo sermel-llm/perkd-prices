@@ -147,26 +147,55 @@
       <tbody>
       {% for source in item.sources | sort(attribute="domain") %}
         {% set last = latest_point(source) %}
-        <tr>
+        {% set manual = manual_point_today(source) %}
+        <tr id="source-{{ source.id }}">
           <td>
             <span class="nowrap"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
             {% if best and best.source.id == source.id %}<span class="badge ok">Лучшая</span>{% endif %}
             {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
             {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}Через Claude</span>{% endif %}</span>
-            {% if source.last_error %}<div class="sub text-err">{{ source.last_error }}</div>{% endif %}
+            {% if source.last_error %}<div class="sub {{ 'faint' if manual else 'text-err' }}">{{ source.last_error }}</div>
+              {% if manual_error and manual_error[0] == source.id %}<div class="sub text-err">Цена вручную: {{ manual_error[1] }}</div>{% endif %}
+            {% endif %}
           </td>
           <td class="r num nowrap">
             {% if last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
             {% elif last %}{{ last.regular_price | rub }}
-            {% else %}<span class="faint">—</span>{% endif %}
+            {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
+            {% if source.last_error %}
+              {# Источник с ошибкой обхода: цену можно ввести вручную — действует сегодня.
+                 Окно — нативный popover браузера в стиле Basecoat Popover #}
+              {% if last %}
+                <button type="button" class="btn ghost sm icon-only" popovertarget="manual-{{ source.id }}"
+                        style="anchor-name: --manual-{{ source.id }}" title="Ввести цену вручную" aria-label="Ввести цену вручную">{{ icon("pencil") }}</button>
+              {% else %}
+                <button type="button" class="btn sm" popovertarget="manual-{{ source.id }}"
+                        style="anchor-name: --manual-{{ source.id }}">{{ icon("plus") }}Добавить вручную</button>
+              {% endif %}
+              <div popover id="manual-{{ source.id }}" class="popover" style="position-anchor: --manual-{{ source.id }}">
+                <form method="post" action="/sources/{{ source.id }}/manual">
+                  <div class="popover-head"><strong>Цена вручную</strong>
+                    <div class="sub">Обход {{ source.domain }} не проходит. Цена действует до конца дня.</div></div>
+                  <span class="input-unit"><input name="price" inputmode="decimal" placeholder="Например, 25 990" required
+                    aria-label="Цена, ₽" value="{{ (manual.effective_price // 100) | thousands if manual else '' }}"><span class="unit">₽</span></span>
+                  <div class="popover-actions">
+                    {% if manual %}<button class="btn sm ghost danger" formaction="/sources/{{ source.id }}/manual/delete" formnovalidate>Удалить</button>{% endif %}
+                    <span class="spacer"></span>
+                    <button type="button" class="btn sm ghost" popovertarget="manual-{{ source.id }}" popovertargetaction="hide">Отмена</button>
+                    <button class="btn sm primary">Сохранить</button>
+                  </div>
+                </form>
+              </div>
+            {% endif %}
           </td>
           <td class="nowrap">
-            {% if source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
+            {% if manual %}<span class="badge manual" title="Цена введена вручную, действует сегодня">{{ icon("pencil") }}Вручную</span>
+            {% elif source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
             {% elif last and last.availability == "in_stock" %}<span class="badge ok">В наличии</span>
             {% elif last %}<span class="badge">{{ availability_labels[last.availability] | capitalize }}</span>
             {% else %}<span class="faint">—</span>{% endif %}
           </td>
-          <td class="hide-sm sub num nowrap">{{ source.last_success_at | local }}</td>
+          <td class="hide-sm sub num nowrap">{{ (manual.checked_at if manual else source.last_success_at) | local }}</td>
           <td class="r">
             <form method="post" action="/sources/{{ source.id }}/delete"
                   onsubmit="return confirm('Удалить источник {{ source.domain }}?')">

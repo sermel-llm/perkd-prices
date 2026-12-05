@@ -49,7 +49,14 @@ from tracker.models import (
 from tracker.notify import service as notify_service
 from tracker.notify import telegram
 from tracker.parsers.base import parse_price
-from tracker.pricing import all_time_low, best_price, chart_data, latest_point, threshold_price
+from tracker.pricing import (
+    all_time_low,
+    best_price,
+    chart_data,
+    latest_point,
+    manual_point_today,
+    threshold_price,
+)
 from tracker.rules import previous_price
 from tracker.settings import get_settings
 from tracker.toml_io import export_items, import_items
@@ -298,6 +305,7 @@ templates.env.globals.update(
     best_price=best_price,
     chart_data=lambda item: chart_data(item, get_settings().timezone),
     latest_point=latest_point,
+    manual_point_today=manual_point_today,
     threshold_price=threshold_price,
 )
 
@@ -327,14 +335,16 @@ def render_item(
     url: str = "",
     settings_error: str | None = None,
     offer_llm: bool = False,
+    manual_error: tuple[int, str] | None = None,
 ):
     """Страница товара; при ошибке — с её текстом (и введённой ссылкой для источника)."""
     context = {"item": item, "error": error, "url": url, "settings_error": settings_error}
+    context["manual_error"] = manual_error
     return templates.TemplateResponse(
         request,
         "item.html",
         context | {"offer_llm": offer_llm},
-        status_code=400 if error or settings_error else 200,
+        status_code=400 if error or settings_error or manual_error else 200,
     )
 
 
@@ -415,6 +425,51 @@ def delete_source(session: SessionDep, source_id: int):
     session.delete(source)
     session.commit()
     return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.post("/sources/{source_id}/manual", response_class=HTMLResponse)
+def save_manual_price(
+    request: Request, session: SessionDep, source_id: int, price: Annotated[str, Form()] = ""
+):
+    """Цена, введённая вручную для источника с ошибкой обхода. Одна на день: повтор заменяет."""
+    source = session.get(Source, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Источник не найден")
+    amount = parse_price(price)
+    if not amount:
+        return render_item(
+            request, source.item, manual_error=(source.id, "укажите цену, например 25 990")
+        )
+    today = manual_point_today(source)
+    if today is not None:
+        session.delete(today)
+        session.flush()
+        session.refresh(source)
+    session.add(
+        PricePoint(
+            source=source,
+            checked_at=utcnow(),
+            regular_price=amount,
+            effective_price=amount,
+            availability=Availability.IN_STOCK,
+            method=SourceMethod.MANUAL,
+        )
+    )
+    session.commit()
+    return RedirectResponse(f"/items/{source.item_id}#source-{source.id}", status_code=303)
+
+
+@app.post("/sources/{source_id}/manual/delete")
+def delete_manual_price(session: SessionDep, source_id: int):
+    """Убрать цену, введённую вручную сегодня (например, по ошибке)."""
+    source = session.get(Source, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Источник не найден")
+    today = manual_point_today(source)
+    if today is not None:
+        session.delete(today)
+        session.commit()
+    return RedirectResponse(f"/items/{source.item_id}#source-{source.id}", status_code=303)
 
 
 def parse_threshold(kind: str, value: str) -> tuple[ThresholdType | None, int | None, str | None]:

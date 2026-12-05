@@ -51,6 +51,7 @@ class ThresholdType(enum.StrEnum):
 class SourceMethod(enum.StrEnum):
     PARSER = "parser"
     LLM = "llm"
+    MANUAL = "manual"  # цену ввёл пользователь (источник с ошибкой обхода); действует один день
 
 
 class Availability(enum.StrEnum):

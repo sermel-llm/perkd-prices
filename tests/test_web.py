@@ -443,3 +443,67 @@ def test_empty_token_date_means_not_set(monkeypatch):
 
     monkeypatch.setenv("TRACKER_CLAUDE_TOKEN_ISSUED", "")
     assert Settings().claude_token_issued is None
+
+
+def _broken_source(client):
+    from tracker.models import Availability, PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())  # тестовая БД
+    item = session.get(Item, 1)
+    ok = Source(url="https://ok.ru/x", domain="ok.ru")
+    ok.prices.append(PricePoint(effective_price=3000000, availability=Availability.IN_STOCK))
+    broken = Source(url="https://dns.ru/x", domain="dns.ru", last_error="HTTP 401", fail_streak=3)
+    item.sources += [ok, broken]
+    session.commit()
+    return session, broken.id
+
+
+def test_manual_price_counts_in_best_and_replaces_same_day(client):
+    from tracker.models import PricePoint, SourceMethod
+    from tracker.pricing import best_price
+
+    session, source_id = _broken_source(client)
+    page = client.get("/items/1").text
+    assert f'action="/sources/{source_id}/manual"' in page  # поле только у источника с ошибкой
+    assert page.count('<div popover id="manual-') == 1 and "Добавить вручную" in page
+
+    client.post(f"/sources/{source_id}/manual", data={"price": "28 990"})
+    client.post(f"/sources/{source_id}/manual", data={"price": "27 500"})  # тот же день — замена
+    session.expire_all()
+    manual = session.query(PricePoint).filter_by(method=SourceMethod.MANUAL).all()
+    assert [p.effective_price for p in manual] == [2750000]
+    best = best_price(session.get(Item, 1))
+    assert best.price == 2750000 and best.source.domain == "dns.ru"
+    page = client.get("/items/1").text
+    assert "Вручную" in page and 'value="27 500"' in page.replace("\xa0", " ")
+
+
+def test_manual_price_validation_and_expiry(client, monkeypatch):
+    from datetime import timedelta
+
+    from tracker import pricing
+
+    session, source_id = _broken_source(client)
+    response = client.post(f"/sources/{source_id}/manual", data={"price": "abc"})
+    assert response.status_code == 400 and "укажите цену" in response.text
+
+    client.post(f"/sources/{source_id}/manual", data={"price": "1 000"})
+    session.expire_all()
+    assert pricing.best_price(session.get(Item, 1)).price == 100000
+    tomorrow = pricing.local_today() + timedelta(days=1)
+    monkeypatch.setattr(pricing, "local_today", lambda: tomorrow)
+    session.expire_all()
+    assert (
+        pricing.best_price(session.get(Item, 1)).price == 3000000
+    )  # вчерашняя ручная не действует
+
+
+def test_manual_price_can_be_deleted(client):
+    from tracker.pricing import best_price
+
+    session, source_id = _broken_source(client)
+    client.post(f"/sources/{source_id}/manual", data={"price": "1 000"})
+    assert f"/sources/{source_id}/manual/delete" in client.get("/items/1").text
+    client.post(f"/sources/{source_id}/manual/delete")
+    session.expire_all()
+    assert best_price(session.get(Item, 1)).price == 3000000
