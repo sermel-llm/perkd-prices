@@ -52,6 +52,29 @@
         </form>
       </div>
     </section>
+
+    <section class="card panel" id="github">
+      <div class="panel-head"><h2>GitHub</h2><span class="spacer"></span>
+        {% if not git_remote %}<span class="badge">Не используется</span>
+        {% elif git_status and not git_status.ok %}<span class="badge err">Ошибка</span>
+        {% elif git_status %}<span class="badge ok">Настроен</span>
+        {% else %}<span class="badge">Ещё не отправлялось</span>{% endif %}</div>
+      <div class="body">
+        {% if git_remote %}
+          <div class="sub">Ночная копия (только зашифрованная) отправляется в приватный репозиторий.</div>
+          <ul class="list">
+            <li><span>Репозиторий</span><span class="mono">{{ git_remote }}</span></li>
+            <li><span>Ключ (deploy key)</span><span class="mono">{{ git_key or "не найден" }}</span></li>
+            <li><span>Срок ключа</span><span>бессрочный — SSH-ключи не истекают</span></li>
+            <li><span>Последняя отправка</span><span class="num">{% if git_status and git_status.last_ok_at %}{{ git_status.last_ok_at | local }}{% else %}—{% endif %}</span></li>
+          </ul>
+          {% if git_status and not git_status.ok %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ git_status.error }}</span></div>{% endif %}
+          <div class="sub">Сверить ключ: GitHub → репозиторий → Settings → Deploy keys<br>Отпечаток должен совпадать.</div>
+        {% else %}
+          <div class="sub">Копии хранятся только на сервере. Чтобы отправлять их в приватный репозиторий, задайте TRACKER_BACKUP_GIT_REMOTE и TRACKER_BACKUP_SSH_KEY.</div>
+        {% endif %}
+      </div>
+    </section>
   </div>
 
   <div>
@@ -76,7 +99,7 @@
       <div class="panel-head"><h2>Claude</h2><span class="spacer"></span>
         {% if llm_available %}<span class="badge ok">Настроен</span>{% else %}<span class="badge err">Не настроен</span>{% endif %}</div>
       <div class="body">
-        <div class="sub">Запасной разбор цены, когда парсер не справился. Работает под вашим аккаунтом Claude.</div>
+        <div class="sub">Claude вызывается только если страница открылась, но парсер не нашёл цену.</div>
         {% if llm_available %}
           <ul class="list">
             <li><span>Токен</span><span class="num">
@@ -114,28 +137,6 @@
       </div>
     </section>
 
-    <section class="card panel" id="github">
-      <div class="panel-head"><h2>GitHub</h2><span class="spacer"></span>
-        {% if not git_remote %}<span class="badge">Не используется</span>
-        {% elif git_status and not git_status.ok %}<span class="badge err">Ошибка</span>
-        {% elif git_status %}<span class="badge ok">Настроен</span>
-        {% else %}<span class="badge">Ещё не отправлялось</span>{% endif %}</div>
-      <div class="body">
-        {% if git_remote %}
-          <div class="sub">Ночная копия (только зашифрованная) отправляется в приватный репозиторий.</div>
-          <ul class="list">
-            <li><span>Репозиторий</span><span class="mono">{{ git_remote }}</span></li>
-            <li><span>Ключ (deploy key)</span><span class="mono">{{ git_key or "не найден" }}</span></li>
-            <li><span>Срок ключа</span><span>бессрочный — SSH-ключи не истекают</span></li>
-            <li><span>Последняя отправка</span><span class="num">{% if git_status and git_status.last_ok_at %}{{ git_status.last_ok_at | local }}{% else %}—{% endif %}</span></li>
-          </ul>
-          {% if git_status and not git_status.ok %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ git_status.error }}</span></div>{% endif %}
-          <div class="sub">Сверить ключ: GitHub → репозиторий → Settings → Deploy keys — отпечаток должен совпадать.</div>
-        {% else %}
-          <div class="sub">Копии хранятся только на сервере. Чтобы отправлять их в приватный репозиторий, задайте TRACKER_BACKUP_GIT_REMOTE и TRACKER_BACKUP_SSH_KEY.</div>
-        {% endif %}
-      </div>
-    </section>
   </div>
 </div>
 {% endblock %}
