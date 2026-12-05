@@ -91,6 +91,24 @@ def price_at(item: Item, moment: datetime) -> int | None:
     return min((p.effective_price for p in in_stock or latest), default=None)
 
 
+def previous_price(item: Item, now: datetime) -> tuple[int, bool] | None:
+    """С чем сравнивать текущую цену: (цена, это_вчера).
+
+    Цена сутки назад; если за вчера данных нет — предыдущее значение в базе
+    (по состоянию на момент перед последней удачной точкой).
+    """
+    yesterday = price_at(item, now - timedelta(days=1))
+    if yesterday is not None:
+        return yesterday, True
+    times = sorted(
+        {_aware(p.checked_at) for s in item.sources if s.enabled for p in s.prices if _good(p)}
+    )
+    if len(times) < 2:
+        return None
+    earlier = price_at(item, times[-1])
+    return (earlier, False) if earlier is not None else None
+
+
 def history_min(item: Item, start: datetime | None, end: datetime) -> int | None:
     """Минимум среди точек в наличии в интервале [start, end)."""
     prices = [

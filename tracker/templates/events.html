@@ -10,7 +10,7 @@
   <div class="panel-head"><h2>Последний обход</h2><span class="count">{{ report.finished_at | local }}</span></div>
   <div class="log">
     <div><span>проверено {{ report.checked }} · ошибок {{ report.failed }} · событий {{ report.events | length }}</span></div>
-    {% for event in report.events %}<div><span class="{% if event.kind.urgent %}ok{% endif %}">{{ event.describe() }}</span></div>{% endfor %}
+    {% for event in report.events %}<div><span class="{% if event.urgent %}ok{% endif %}">{{ event.text }}</span></div>{% endfor %}
     {% for error in report.errors %}<div><span class="err">{{ error }}</span></div>{% endfor %}
   </div>
 </section>

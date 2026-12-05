@@ -4,7 +4,7 @@
 {% set best = best_price(item) %}
 {% set limit = threshold_price(item) %}
 {% set low = all_time_low(item) %}
-{% set delta = delta_percent(best.price if best else None, item.baseline_price) %}
+{% set prev = previous_price(item) %}
 <div class="page-head">
   <div>
     <div class="crumbs"><a href="/">prices</a> / {{ item.category.name }}</div>
@@ -19,15 +19,14 @@
 
 <div class="stats">
   <div class="card stat">
-    <div class="label">Лучшая цена</div>
+    <div class="label">Текущая цена</div>
     <div class="value {% if best and limit and best.price <= limit %}text-ok{% endif %}">{{ best.price | rub if best else "—" }}</div>
     <div class="hint">{% if best %}{{ best.source.domain }} · {{ availability_labels[best.point.availability] }}{% else %}цены ещё нет{% endif %}</div>
   </div>
   <div class="card stat">
-    <div class="label">Базовая</div>
-    <div class="value">{{ item.baseline_price | rub }}</div>
-    <div class="hint {% if delta and delta < 0 %}text-ok{% elif delta and delta > 0 %}text-err{% endif %}">
-      {% if delta is not none %}сейчас {{ delta | delta }}{% else %}цена при добавлении{% endif %}</div>
+    <div class="label">{{ "Вчера" if not prev or prev[1] else "Ранее" }} {{ trend(day_change(item)) if prev and best else "" }}</div>
+    <div class="value {% if not prev %}faint{% endif %}">{{ prev[0] | rub if prev else "—" }}</div>
+    <div class="hint">{% if prev %}изменение к текущей цене{% else %}данных за прошлые дни ещё нет{% endif %}</div>
   </div>
   <div class="card stat">
     <div class="label">Исторический минимум</div>
@@ -38,7 +37,7 @@
     <div class="label">Порог</div>
     <div class="value {% if not limit %}faint{% endif %}">{{ limit | rub if limit else "—" }}</div>
     <div class="hint">
-      {% if item.threshold_type == "percent" %}−{{ item.threshold_value | percent }}% от базовой
+      {% if item.threshold_type == "percent" %}−{{ item.threshold_value | percent }}% от {{ item.baseline_price | rub }} на момент сохранения
       {% elif item.threshold_type == "rub" %}задан в рублях
       {% else %}не задан{% endif %}</div>
   </div>
@@ -53,8 +52,7 @@
   {% if chart.days %}
     <div style="padding:16px 16px 8px;height:260px"><canvas id="price-chart"></canvas></div>
     <div class="panel-foot sub">
-      {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёная зона, выше — красная.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
-      Пунктир серым — базовая цена.
+      {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёный фон, выше — красный.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
     </div>
     <script src="/static/chart.umd.min.js"></script>
     <script>
@@ -65,43 +63,45 @@
       const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
       const price = chart.days.map((d) => d.price);
       const limit = chart.threshold;
-      const red = "#ef4444", green = "#22c55e", neutral = css("--fg");
-      // Нет порога — одна нейтральная зона; есть — граница проходит по порогу
-      const base = limit ?? Math.min(...price);
-      const colorOf = (y) => (limit == null ? neutral : y <= limit ? green : red);
-      // Градиент как в shadcn Area Chart: плотнее у линии, прозрачнее к границе зоны
-      const grad = (ctx, color, up) => {
-        const area = ctx.chart.chartArea;
-        if (!area) return color;
-        const y = ctx.chart.scales.y.getPixelForValue(base);
-        const g = ctx.chart.ctx.createLinearGradient(0, up ? area.top : y, 0, up ? y : area.bottom);
-        const strong = color.startsWith("#") && color.length === 7 ? color + "cc" : color;
-        const weak = color.startsWith("#") && color.length === 7 ? color + "1a" : "transparent";
-        g.addColorStop(0, up ? strong : weak);
-        g.addColorStop(1, up ? weak : strong);
-        return g;
+      const red = "#ef4444", green = "#22c55e", line = css("--fg");
+      // Фон графика по порогу: выше — бледно-красный, ниже — бледно-зелёный (лёгкий градиент:
+      // плотнее у линии порога, прозрачнее к краям). Без порога фона нет.
+      const zones = {
+        id: "zones",
+        beforeDatasetsDraw(c) {
+          if (limit == null) return;
+          const { ctx: g, chartArea: a, scales: { y } } = c;
+          const ly = Math.min(Math.max(y.getPixelForValue(limit), a.top), a.bottom);
+          const band = (top, bottom, color, towardTop) => {
+            if (bottom - top < 1) return;
+            const grad = g.createLinearGradient(0, top, 0, bottom);
+            grad.addColorStop(towardTop ? 1 : 0, color + "2e");
+            grad.addColorStop(towardTop ? 0 : 1, color + "0a");
+            g.fillStyle = grad;
+            g.fillRect(a.left, top, a.right - a.left, bottom - top);
+          };
+          g.save();
+          band(a.top, ly, red, true);
+          band(ly, a.bottom, green, false);
+          g.restore();
+        },
       };
-      const line = (label, y, color) => ({
+      const dashed = (label, y, color) => ({
         label, data: price.map(() => y), borderColor: color, borderDash: [4, 4],
-        borderWidth: 1, pointRadius: 0, pointHoverRadius: 0,
+        borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, stepped: false,
       });
+      // Ступенчатая линия: цена держится до следующего изменения
       const datasets = [{
-        label: "минимум за день", data: price, borderWidth: 2,
-        cubicInterpolationMode: "monotone",
+        label: "минимум за день", data: price, borderColor: line, borderWidth: 2,
+        stepped: true, fill: false,
         pointRadius: (c) => (c.dataIndex === price.length - 1 ? 4 : 0),
-        pointHoverRadius: 5, pointBorderWidth: 0,
-        pointBackgroundColor: (c) => colorOf(price[c.dataIndex]),
-        segment: { borderColor: (c) => colorOf((c.p0.parsed.y + c.p1.parsed.y) / 2) },
-        borderColor: colorOf(price[price.length - 1]),
-        fill: limit == null
-          ? { target: "start", above: (c) => grad(c, "#71717a", true) }
-          : { target: { value: limit }, above: (c) => grad(c, red, true), below: (c) => grad(c, green, false) },
+        pointHoverRadius: 5, pointBorderWidth: 0, pointBackgroundColor: line,
       }];
-      if (limit != null) datasets.push(line("порог", limit, green));
-      if (chart.baseline) datasets.push(line("базовая", chart.baseline, css("--faint")));
+      if (limit != null) datasets.push(dashed("порог", limit, green));
       const font = { family: "Geist, system-ui, sans-serif", size: 12 };
       new Chart(document.getElementById("price-chart"), {
         type: "line",
+        plugins: [zones],
         data: { labels: chart.days.map((d) => day(d.date)), datasets },
         options: {
           maintainAspectRatio: false,
@@ -123,7 +123,10 @@
           },
           scales: {
             x: { grid: { display: false }, border: { display: false }, ticks: { color: css("--muted"), font, padding: 8 } },
+            // Порог всегда в кадре, чтобы были видны обе зоны
             y: { grid: { color: css("--border") }, border: { display: false }, grace: "8%",
+                 suggestedMin: limit == null ? undefined : Math.min(...price, limit),
+                 suggestedMax: limit == null ? undefined : Math.max(...price, limit),
                  ticks: { color: css("--muted"), font, padding: 8, maxTicksLimit: 5, callback: rub } },
           },
         },
@@ -195,25 +198,65 @@
     </div>
   </section>
 
-  <section class="card panel">
-    <div class="panel-head"><h2>Уведомления</h2></div>
-    <form method="post" action="/items/{{ item.id }}/settings" class="body">
-      {% if settings_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ settings_error }}</span></div>{% endif %}
-      <label class="field">Порог
-        <select name="threshold_type">
-          <option value="" {% if not item.threshold_type %}selected{% endif %}>нет</option>
-          <option value="rub" {% if item.threshold_type == "rub" %}selected{% endif %}>цена ниже, ₽</option>
-          <option value="percent" {% if item.threshold_type == "percent" %}selected{% endif %}>снижение от базовой, %</option>
-        </select>
-      </label>
-      <label class="field">Значение
-        <input name="threshold_value" inputmode="decimal"
-               value="{% if item.threshold_type == 'rub' %}{{ item.threshold_value // 100 }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
-      </label>
-      <label class="check"><input type="checkbox" name="in_digest" value="true" {% if item.in_digest %}checked{% endif %}> В ежедневной сводке</label>
-      {% if limit %}<div class="sub">Уведомлю, когда цена станет {{ limit | rub }} или ниже.</div>{% endif %}
-      <div><button class="btn primary">Сохранить</button></div>
-    </form>
+  <section class="card panel" id="notify">
+    <div class="panel-head"><h2>Отслеживать цену</h2></div>
+    <div class="track-note">Сообщим, когда цена снизится и уведомим в Telegram</div>
+    <div class="body">
+      <form method="post" action="/items/{{ item.id }}/track" class="track">
+        <input type="hidden" name="on" value="{{ 'false' if item.in_digest else 'true' }}">
+        {# Кнопка-переключатель в духе ARC Action Swap: «Отслеживать» → «Отслеживается»,
+           при наведении на включённую — «Выключить» #}
+        <button class="pill {{ 'on' if item.in_digest else 'off' }}" aria-pressed="{{ 'true' if item.in_digest else 'false' }}">
+          {% if item.in_digest %}
+            <span class="pill-state">{{ icon("check") }}Отслеживается</span>
+            <span class="pill-hover">{{ icon("bell-off") }}Выключить</span>
+          {% else %}
+            <span class="pill-state">{{ icon("bell-plus") }}Отслеживать</span>
+          {% endif %}
+        </button>
+      </form>
+
+      {% if item.in_digest %}
+      <form method="post" action="/items/{{ item.id }}/settings" class="threshold">
+        {% if settings_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ settings_error }}</span></div>{% endif %}
+        {% set kind = item.threshold_type or "rub" %}
+        <div class="field">Порог
+          <div class="segmented two" role="radiogroup" aria-label="Порог">
+            <label><input type="radio" name="threshold_type" value="rub" {% if kind == "rub" %}checked{% endif %}><span>&#8381;</span></label>
+            <label><input type="radio" name="threshold_type" value="percent" {% if kind == "percent" %}checked{% endif %}><span>%</span></label>
+          </div>
+        </div>
+        <label class="field value-field">
+          <span class="value-label">{{ "Снижение от текущей цены" if kind == "percent" else "Цена не выше" }}</span>
+          <span class="input-unit">
+            <input name="threshold_value" inputmode="decimal"
+                   placeholder="{{ 'например, 10' if kind == 'percent' else 'например, 25 000' }}"
+                   value="{% if item.threshold_type == 'rub' %}{{ (item.threshold_value // 100) | thousands }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
+            <span class="unit">{{ "%" if kind == "percent" else "₽" }}</span>
+          </span>
+        </label>
+        <div class="sub">{% if limit %}Уведомлю, когда цена станет {{ limit | rub }} или ниже.{% else %}Порог не задан — сообщу о каждом новом минимуме. Оставьте поле пустым, чтобы убрать порог.{% endif %}</div>
+        <div><button class="btn primary">Сохранить</button></div>
+      </form>
+      <script>
+      (() => {
+        // Переключатель ₽ / % подсказывает, что вводится в поле
+        const form = document.querySelector("form.threshold");
+        const field = form.querySelector(".value-field");
+        const input = field.querySelector("input");
+        form.addEventListener("change", (e) => {
+          if (e.target.name !== "threshold_type") return;
+          const kind = e.target.value;
+          field.querySelector(".unit").textContent = kind === "percent" ? "%" : "₽";
+          field.querySelector(".value-label").textContent = kind === "percent" ? "Снижение от текущей цены" : "Цена не выше";
+          input.placeholder = kind === "percent" ? "например, 10" : "например, 25 000";
+          input.value = "";
+          input.focus();
+        });
+      })();
+      </script>
+      {% endif %}
+    </div>
   </section>
 </div>
 {% endblock %}

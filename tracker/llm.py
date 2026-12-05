@@ -11,7 +11,7 @@ import logging
 import re
 import shutil
 import subprocess
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -158,6 +158,23 @@ def calls_today(session: Session, now: datetime | None = None) -> int:
     local_now = (now or utcnow()).astimezone(zone)
     midnight = datetime.combine(local_now.date(), time(), zone)
     return session.scalar(select(func.count(LlmCall.id)).where(LlmCall.called_at >= midnight))
+
+
+def last_success(session: Session) -> datetime | None:
+    """Последний удачный вызов Claude — видно, что вход всё ещё работает."""
+    return session.scalar(select(func.max(LlmCall.called_at)).where(LlmCall.ok.is_(True)))
+
+
+TOKEN_LIFETIME = timedelta(days=365)  # `claude setup-token` выдаёт токен на год
+
+
+def token_expires(today: date | None = None) -> tuple[date, int] | None:
+    """(действует до, осталось дней) по TRACKER_CLAUDE_TOKEN_ISSUED; None — дата не задана."""
+    issued = get_settings().claude_token_issued
+    if issued is None:
+        return None
+    until = issued + TOKEN_LIFETIME
+    return until, (until - (today or date.today())).days
 
 
 def daily_limit(session: Session) -> int:

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from tracker.check import LlmExtract, check_source
 from tracker.fetch import HEADERS
 from tracker.llm import Extractor
-from tracker.models import PricePoint, Source, utcnow
+from tracker.models import CrawlRun, PricePoint, Source, utcnow
 from tracker.rules import Event, is_suspicious, item_events
 
 log = logging.getLogger(__name__)
@@ -36,8 +36,13 @@ class CrawlReport:
     events: list[Event] = field(default_factory=list)
 
 
-# Итог последнего обхода — показываем на главной (до перезапуска сервиса)
+# Итог последнего обхода в памяти; для страниц — latest_run() из базы
 last_report: CrawlReport | None = None
+
+
+def latest_run(session: Session) -> CrawlRun | None:
+    """Последний завершённый обход — сохраняется в базе и переживает перезапуск."""
+    return session.scalars(select(CrawlRun).order_by(CrawlRun.finished_at.desc()).limit(1)).first()
 
 
 def _previous_point(source: Source) -> PricePoint | None:
@@ -136,6 +141,17 @@ def crawl_all(
         report.finished_at = utcnow()
         global last_report
         last_report = report
+        session.add(
+            CrawlRun(
+                started_at=report.started_at,
+                finished_at=report.finished_at,
+                checked=report.checked,
+                failed=report.failed,
+                errors=report.errors,
+                events=[{"text": e.describe(), "urgent": e.kind.urgent} for e in report.events],
+            )
+        )
+        session.commit()
         for event in report.events:
             log.info("событие: %s", event.describe())
         log.info("обход: проверено %d, ошибок %d", report.checked, report.failed)

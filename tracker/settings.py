@@ -1,10 +1,11 @@
 """Настройки приложения: читаются из переменных окружения и файла .env."""
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +42,9 @@ class Settings(BaseSettings):
     llm: Literal["off", "claude-cli"] = "claude-cli"
     llm_command: str = "claude"
     llm_model: str = "haiku"
+    # Дата выпуска токена `claude setup-token` (ГГГГ-ММ-ДД): токен действует год, из самого
+    # токена срок не прочитать — по этой дате трекер напомнит о перевыпуске
+    claude_token_issued: date | None = None
 
     # Адреса для ссылок в сообщениях: страница perkd и рабочий сервер трекера
     perkd_url: str | None = None
@@ -48,6 +52,12 @@ class Settings(BaseSettings):
 
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
+
+    @field_validator("claude_token_issued", mode="before")
+    @classmethod
+    def _empty_date(cls, value):
+        # Пустая строка из .env.example означает «не задано»
+        return value or None
 
     @property
     def backup_dir(self) -> Path:

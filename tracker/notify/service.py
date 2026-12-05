@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from tracker import llm
 from tracker.crawl import CrawlReport, crawl_all
 from tracker.models import AppSettings, Item, NotificationLog, NotificationStatus, utcnow
 from tracker.notify import messages, telegram
@@ -100,8 +101,11 @@ def flush(session: Session, now: datetime | None = None) -> int:
 
 
 def notify_report(session: Session, report: CrawlReport) -> None:
-    """События обхода → очередь: новый минимум (срочно) и сломанные источники."""
+    """События обхода → очередь: новый минимум (срочно) и сломанные источники.
+    Товары без отслеживания (in_digest=False) в Telegram не пишут."""
     for event in report.events:
+        if not event.item.in_digest:
+            continue
         if event.kind == EventKind.NEW_ALL_TIME_LOW:
             queue(session, "urgent", messages.urgent_low(event))
         elif event.kind == EventKind.SOURCE_FAILING:
@@ -128,6 +132,13 @@ def crawl_and_notify(session: Session) -> CrawlReport | None:
     return report
 
 
+def check_claude_token(session: Session) -> None:
+    """За 30 дней до конца срока токена Claude — напоминание раз в неделю (вместе со сводкой)."""
+    expires = llm.token_expires()
+    if expires and expires[1] <= 30:
+        queue(session, "problem", messages.claude_token_expiring(*expires))
+
+
 def send_digest(session: Session) -> bool:
     """Сводка по товарам, отмеченным «в сводке». Отправляется и в тихие часы."""
     settings = app_settings(session)
@@ -147,7 +158,9 @@ def send_digest(session: Session) -> bool:
         perkd_url=get_settings().perkd_url,
         public_url=get_settings().public_url,
     )
+    check_claude_token(session)
     if message is None:
+        flush(session)
         return False
     queued = queue(session, "digest", message, quiet_ok=True)
     flush(session)

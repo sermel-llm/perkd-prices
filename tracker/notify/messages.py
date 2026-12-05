@@ -2,12 +2,12 @@
 
 import html
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from tracker.models import Availability, Item, Source
 from tracker.notify.telegram import escape
 from tracker.pricing import best_price, threshold_price
-from tracker.rules import Event, _aware, _good, history_min, price_at
+from tracker.rules import Event, _aware, _good, history_min, previous_price
 
 Buttons = list[tuple[str, str]]
 
@@ -47,8 +47,8 @@ def urgent_low(event: Event) -> Message:
         f"был {rub(event.previous)}",
     ]
     details = []
-    if item.baseline_price:
-        details.append(f"от базовой {percent_change(event.price, item.baseline_price)}")
+    if event.previous:
+        details.append(percent_change(event.price, event.previous))
     limit = threshold_price(item)
     if limit is not None:
         details.append("ниже порога ✅" if event.price <= limit else f"порог {rub(limit)}")
@@ -66,6 +66,17 @@ def source_failing(event: Event) -> Message:
     )
     since = source.last_success_at.date().isoformat() if source.last_success_at else "never"
     return Message(text, [_store_button(source)], key=f"failing:{source.id}:{since}")
+
+
+def claude_token_expiring(until: date, days_left: int) -> Message:
+    """Напоминание о перевыпуске токена Claude — раз в неделю в последний месяц."""
+    when = "истёк" if days_left < 0 else f"истекает через {days_left} дн."
+    text = (
+        f"🔑 <b>Токен Claude {when}</b> ({until:%d.%m.%Y})\n"
+        "Выпустите новый: <code>claude setup-token</code>, затем обновите "
+        "CLAUDE_CODE_OAUTH_TOKEN и TRACKER_CLAUDE_TOKEN_ISSUED в .env и перезапустите сервис."
+    )
+    return Message(text, [], key=f"claude-token:{until}:{max(days_left, -1) // 7}")
 
 
 def crawl_failed(error: str, when: datetime) -> Message:
@@ -123,7 +134,8 @@ def _digest_line(item: Item, now: datetime) -> DigestLine | None:
     if best is None:
         return None
     price = best.price
-    day_ago = price_at(item, now - timedelta(days=1))
+    previous = previous_price(item, now)
+    day_ago, label = (previous[0], "Вчера" if previous[1] else "Ранее") if previous else (None, "")
     all_time = history_min(item, None, now + timedelta(seconds=1))
     limit = threshold_price(item)
 
@@ -133,9 +145,9 @@ def _digest_line(item: Item, now: datetime) -> DigestLine | None:
     lines = [f"<b>{escape(item.name)}</b>", today]
     if day_ago and day_ago != price:
         trend = "🟢" if price < day_ago else "🔴"
-        lines.append(f"Вчера · <s>{rub(day_ago)}</s> · {trend} {percent_change(price, day_ago)}")
+        lines.append(f"{label} · <s>{rub(day_ago)}</s> · {trend} {percent_change(price, day_ago)}")
     elif day_ago:
-        lines.append(f"Вчера · <s>{rub(day_ago)}</s> · без изменений")
+        lines.append(f"{label} · <s>{rub(day_ago)}</s> · без изменений")
     first = _first_seen(item)
     if all_time is not None and first is not None:
         span = history_span((now - first).days)
