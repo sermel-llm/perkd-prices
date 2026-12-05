@@ -37,6 +37,18 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
+def current_point(source: Source) -> PricePoint | None:
+    """Актуальная цена источника: последняя удачная точка, но не у источника с ошибкой.
+
+    Пока последний обход источника неудачен, его старая цена устарела и в лучшую цену
+    не идёт — кроме цены, введённой вручную сегодня.
+    """
+    point = latest_point(source)
+    if point is None or not source.last_error or point.method == SourceMethod.MANUAL:
+        return point
+    return None
+
+
 def manual_point_today(source: Source) -> PricePoint | None:
     """Цена, введённая вручную сегодня, если есть."""
     today = local_today()
@@ -60,12 +72,13 @@ class BestPrice:
 def best_price(item: Item) -> BestPrice | None:
     """Минимальная фактическая цена среди включённых источников в наличии.
 
-    Подозрительные точки не участвуют. Если ни один источник не в наличии —
+    Подозрительные точки и устаревшие цены источников с ошибкой не участвуют.
+    Если ни один источник не в наличии —
     берётся минимум среди всех (лучше показать цену, чем ничего).
     """
     candidates = []
     for source in item.sources:
-        point = latest_point(source)
+        point = current_point(source)
         if source.enabled and point and not point.suspicious:
             candidates.append(BestPrice(point.effective_price, source, point))
     in_stock = [c for c in candidates if c.point.availability == Availability.IN_STOCK]

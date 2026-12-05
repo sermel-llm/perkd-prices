@@ -158,14 +158,16 @@
               {% if manual_error and manual_error[0] == source.id %}<div class="sub text-err">Цена вручную: {{ manual_error[1] }}</div>{% endif %}
             {% endif %}
           </td>
+          {% set stale = source.last_error and last and last.method != "manual" %}
           <td class="r num nowrap">
-            {% if last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
+            {% if stale %}<s class="faint" title="Устарела: последняя удачная проверка {{ source.last_success_at | local }}">{{ last.effective_price | rub }}</s>
+            {% elif last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
             {% elif last %}{{ last.regular_price | rub }}
             {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
             {% if source.last_error %}
               {# Источник с ошибкой обхода: цену можно ввести вручную — действует сегодня.
                  Окно — нативный popover браузера в стиле Basecoat Popover #}
-              {% if last %}
+              {% if manual %}
                 <button type="button" class="btn ghost sm icon-only" popovertarget="manual-{{ source.id }}"
                         style="anchor-name: --manual-{{ source.id }}" title="Ввести цену вручную" aria-label="Ввести цену вручную">{{ icon("pencil") }}</button>
               {% else %}
