@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 import pytest
 import respx
 from sqlalchemy.orm import Session
@@ -138,3 +139,40 @@ def test_crawl_with_app_session_and_existing_history(tmp_path):
     assert crawl.last_report is report
     with AppSession() as s:
         assert s.get(Source, 1).prices[0].checked_at.tzinfo is not None
+
+
+@respx.mock
+def test_transient_error_retried_once(session):
+    from tracker.crawl import RETRY_DELAY, crawl_all
+
+    html = (FIXTURES / "kns_1.html").read_text(encoding="utf-8")
+    captcha = "<html><body>Подтвердите, что вы не робот. captcha</body></html>"
+    respx.get(KNS).mock(
+        side_effect=[httpx.Response(200, text=captcha), httpx.Response(200, text=html)]
+    )
+    respx.get(NIX).respond(403)  # не временная ошибка — без повтора
+    waits = []
+    report = crawl_all(session, sleep=waits.append)
+    kns = session.query(Source).filter_by(url=KNS).one()
+    assert kns.last_error is None and kns.fail_streak == 0  # вторая попытка удалась
+    assert report.failed == 1 and report.errors[0].startswith("nix.ru")
+    assert any(w > RETRY_DELAY - 5 for w in waits)
+    assert respx.calls.call_count == 3
+
+
+def test_stale_price_of_failing_source_is_not_best():
+    from tracker.models import Availability, Item, PricePoint, Source, utcnow
+    from tracker.pricing import best_price, current_point
+
+    cheap = Source(url="https://a.ru", domain="a.ru", last_error="капча", enabled=True)
+    now = utcnow()
+    cheap.prices.append(
+        PricePoint(effective_price=100, availability=Availability.IN_STOCK, checked_at=now)
+    )
+    normal = Source(url="https://b.ru", domain="b.ru", enabled=True)
+    normal.prices.append(
+        PricePoint(effective_price=200, availability=Availability.IN_STOCK, checked_at=now)
+    )
+    item = Item(name="x", sources=[cheap, normal])
+    assert current_point(cheap) is None
+    assert best_price(item).source.domain == "b.ru"

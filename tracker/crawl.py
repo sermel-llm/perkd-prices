@@ -51,11 +51,21 @@ def _previous_point(source: Source) -> PricePoint | None:
     return max(points, key=lambda p: p.checked_at, default=None)
 
 
+RETRY_DELAY = 60  # секунд до повторной попытки
+TRANSIENT_ERRORS = ("капча", "цена не найдена")
+
+
+def is_transient(error: str | None) -> bool:
+    """Ошибка, которая часто проходит сама: капча или страница без цены."""
+    return bool(error) and any(marker in error for marker in TRANSIENT_ERRORS)
+
+
 def crawl_source(
     session: Session,
     source: Source,
     client: httpx.Client | None = None,
     llm: LlmExtract | None = None,
+    retry: bool = False,
 ) -> bool:
     """Проверить один источник: точка цены или ошибки + счётчики источника. Без commit.
 
@@ -92,7 +102,8 @@ def crawl_source(
         session.add(
             PricePoint(source=source, checked_at=now, error=result.error, method=result.method)
         )
-        source.fail_streak += 1
+        if not retry:  # повторная попытка того же обхода — не новая неудача
+            source.fail_streak += 1
         source.last_error = result.error
     return result.ok
 
@@ -113,6 +124,7 @@ def crawl_all(
         extractor = Extractor(session)
         llm = extractor if extractor.available else None
     last_hit: dict[str, float] = {}
+    retry: list[Source] = []
     try:
         sources = session.scalars(
             select(Source).where(Source.enabled.is_(True)).order_by(Source.domain, Source.id)
@@ -127,9 +139,28 @@ def crawl_all(
             last_hit[source.domain] = time.monotonic()
             report.checked += 1
             if not ok:
+                if is_transient(source.last_error):
+                    retry.append(source)
+                else:
+                    report.failed += 1
+                    report.errors.append(f"{source.domain}: {source.last_error}")
+            session.commit()  # сохраняем по одному: сбой посреди обхода не теряет остальное
+
+        # Капча или пустая страница часто бывают разовыми: одна повторная попытка
+        # не раньше чем через минуту после первой (обычная пауза, не обход защиты)
+        for source in retry:
+            wait = last_hit.get(source.domain, 0) + RETRY_DELAY - time.monotonic()
+            if wait > 0:
+                sleep(wait)
+            # Claude уже пробовал в первой попытке — повтор только парсером
+            ok = crawl_source(session, source, client, None, retry=True)
+            last_hit[source.domain] = time.monotonic()
+            if not ok:
                 report.failed += 1
                 report.errors.append(f"{source.domain}: {source.last_error}")
-            session.commit()  # сохраняем по одному: сбой посреди обхода не теряет остальное
+            else:
+                log.info("%s: цена получена со второй попытки", source.domain)
+            session.commit()
 
         items = {source.item for source in sources if not source.item.archived}
         for item in sorted(items, key=lambda i: i.id):
