@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from tracker.app import app, format_rub, get_session
 from tracker.db import Base, make_engine
-from tracker.models import Category, Item
+from tracker.models import Category, Item, NotificationLog
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def test_threshold_settings(client):
     data = {"threshold_type": "rub", "threshold_value": "25 000"}
     response = client.post("/items/1/settings", data=data)
     assert "25 000 ₽ или ниже" in response.text
-    assert "checked" not in response.text  # чекбокс «в сводке» снят
+    assert "Отслеживается" in response.text  # без поля in_digest отслеживание не меняется
 
 
 def test_threshold_settings_validation(client):
@@ -221,7 +221,7 @@ def test_crawl_button(client, monkeypatch):
     monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda: calls.append(1))
     page = client.post("/crawl").text
     assert calls == [1]
-    assert "Обойти сейчас" in page
+    assert "Обновить сейчас" in page
 
 
 def test_export_import_via_web(client):
@@ -349,3 +349,97 @@ def test_favicon_is_public(client):
     assert client.get("/favicon.ico").headers["content-type"] == "image/vnd.microsoft.icon"
     assert client.get("/static/favicon.svg").status_code == 200
     assert 'rel="icon"' in client.get("/").text
+
+
+def test_index_columns_and_trend(client):
+    from tracker.app import trend
+
+    client.post("/categories", data={"name": "ПК"})
+    page = client.get("/").text
+    for column in ["Текущая цена", "Динамика", "Ист. минимум", "Отслеживание", "Ошибки"]:
+        assert column in page or "В категории пока нет товаров" in page
+    assert 'class="badge ok"' in trend(-2.6) and "2,6%" in trend(-2.6)
+    assert 'class="badge err"' in trend(18.4) and "trending-up" in trend(18.4)
+    assert "faint" in trend(None)
+
+
+def test_track_toggle(client):
+    page = client.post("/items/1/track", data={"on": "false"}, follow_redirects=True).text
+    assert "Отслеживать" in page and 'action="/items/1/settings"' not in page
+    page = client.post("/items/1/track", data={"on": "true"}, follow_redirects=True).text
+    assert "Отслеживается" in page and "Цена не выше" in page
+
+
+def test_settings_panels_and_claude_limit(client, monkeypatch, tmp_path):
+    from datetime import date, timedelta
+
+    from tracker import backup
+    from tracker.settings import get_settings
+
+    page = client.get("/settings").text
+    for panel in ['id="schedule"', 'id="toml"', 'id="telegram"', 'id="claude"', 'id="github"']:
+        assert panel in page
+    assert page.index('id="schedule"') < page.index('id="toml"') < page.index('id="telegram"')
+
+    page = client.post("/settings/llm", data={"llm_daily_limit": "7"}, follow_redirects=True).text
+    assert "из 7" in page or 'value="7"' in page
+
+    issued = date.today() - timedelta(days=350)
+    monkeypatch.setenv("TRACKER_CLAUDE_TOKEN_ISSUED", issued.isoformat())
+    monkeypatch.setenv("TRACKER_BACKUP_GIT_REMOTE", "git@github.com:me/data.git")
+    get_settings.cache_clear()
+    settings = get_settings()
+    settings.backup_dir.mkdir(parents=True, exist_ok=True)
+    backup.write_git_status(settings, ok=True)
+    backup.write_git_status(settings, ok=False, error="git push: denied")
+    status = backup.read_git_status(settings)
+    assert status["ok"] is False and status["last_ok_at"] is not None
+    page = client.get("/settings").text
+    assert "git@github.com:me/data.git" in page and "git push: denied" in page
+
+
+def test_journal_skips_brand_line():
+    from tracker.app import journal_text
+
+    row = NotificationLog(
+        kind="digest",
+        text='🟩 <a href="x">perkd</a> / price-tracker\n<b>Ежедневная сводка цен — 05.12</b>',
+    )
+    assert journal_text(row) == "Ежедневная сводка цен — 05.12"
+
+
+def test_empty_threshold_value_clears_threshold(client):
+    client.post("/items/1/settings", data={"threshold_type": "rub", "threshold_value": "25 000"})
+    page = client.post(
+        "/items/1/settings",
+        data={"threshold_type": "rub", "threshold_value": " "},
+        follow_redirects=True,
+    ).text
+    assert "Порог не задан" in page
+
+
+def test_percent_threshold_from_price_at_save(client):
+    from tracker.models import Availability, PricePoint, Source
+    from tracker.pricing import threshold_price
+
+    session = next(app.dependency_overrides[get_session]())  # тестовая БД, не настоящая
+    item = session.get(Item, 1)
+    source = Source(url="https://kns.ru/x", domain="kns.ru")
+    source.prices.append(PricePoint(effective_price=2576800, availability=Availability.IN_STOCK))
+    item.sources.append(source)
+    item.baseline_price = 2663400  # старая «базовая» не должна влиять
+    session.commit()
+
+    client.post("/items/1/settings", data={"threshold_type": "percent", "threshold_value": "10"})
+    page = client.get("/items/1").text
+    assert "от 25 768 ₽ на момент сохранения" in page.replace("\xa0", " ")
+    assert "базов" not in page.lower()
+    session.expire_all()
+    assert threshold_price(session.get(Item, 1)) == 2319100  # 25 768 − 10% ≈ 23 191
+
+
+def test_empty_token_date_means_not_set(monkeypatch):
+    from tracker.settings import Settings
+
+    monkeypatch.setenv("TRACKER_CLAUDE_TOKEN_ISSUED", "")
+    assert Settings().claude_token_issued is None

@@ -7,39 +7,52 @@
 {% block content %}
 <div class="page-head">
   <div><div class="crumbs">prices / настройки</div><h1>Настройки</h1>
-    <div class="desc">Расписание, уведомления, Claude, резервные копии и перенос товаров</div></div>
+    <div class="desc">Расписание, перенос товаров, Telegram, Claude, резервные копии и GitHub</div></div>
 </div>
 {% if saved %}<div class="notice ok">{{ icon("circle-check") }}<span>Сохранено.</span></div>{% endif %}
 {% if error %}<div class="notice err">{{ icon("triangle-alert") }}<span>{{ error }}</span></div>{% endif %}
 
 <div class="settings-grid">
-  <form method="post" action="/settings" class="card panel">
-    <div class="panel-head"><h2>Расписание и уведомления</h2></div>
-    <div class="body">
-      <label class="field">Обходы магазинов
-        <input name="crawl_times" value="{{ s.crawl_times }}" required></label>
-      <label class="field">Сводка в Telegram
-        <input name="digest_times" value="{{ s.digest_times }}" required></label>
-      <div class="sub">Местное время, несколько значений — через запятую: 08:00, 14:00, 20:00.</div>
-      <div class="field">Тихие часы
-        <div class="row">с <input name="quiet_start" value="{{ s.quiet_start }}" required style="width:80px">
-          до <input name="quiet_end" value="{{ s.quiet_end }}" required style="width:80px"></div></div>
-      <div class="sub">Срочные сообщения о минимуме в это время ждут конца тихих часов.</div>
-      <label class="check"><input type="checkbox" name="digest_only_changes" value="true" {% if s.digest_only_changes %}checked{% endif %}>
-        <span>В сводке только товары с изменениями<br><span class="sub">иначе — все товары, отмеченные «в сводке»</span></span></label>
-      <label class="check"><input type="checkbox" name="heartbeat" value="true" {% if s.heartbeat %}checked{% endif %}>
-        <span>Сообщение «трекер работает», даже если событий нет</span></label>
+  <div>
+    <form method="post" action="/settings" class="card panel" id="schedule">
+      <div class="panel-head"><h2>Расписание и уведомления</h2></div>
+      <div class="body">
+        <label class="field">Обходы магазинов
+          <input name="crawl_times" value="{{ s.crawl_times }}" required></label>
+        <label class="field">Сводка в Telegram
+          <input name="digest_times" value="{{ s.digest_times }}" required></label>
+        <div class="sub">Местное время, несколько значений — через запятую: 08:00, 14:00, 20:00.</div>
+        <div class="field">Тихие часы
+          <div class="row">с <input name="quiet_start" value="{{ s.quiet_start }}" required style="width:80px">
+            до <input name="quiet_end" value="{{ s.quiet_end }}" required style="width:80px"></div></div>
+        <div class="sub">Срочные сообщения о минимуме в это время ждут конца тихих часов.</div>
+        <label class="check"><input type="checkbox" name="digest_only_changes" value="true" {% if s.digest_only_changes %}checked{% endif %}>
+          <span>В сводке только товары с изменениями<br><span class="sub">иначе — все отслеживаемые товары</span></span></label>
+        <label class="check"><input type="checkbox" name="heartbeat" value="true" {% if s.heartbeat %}checked{% endif %}>
+          <span>Сообщение «трекер работает», даже если событий нет</span></label>
+        <div><button class="btn primary">Сохранить</button></div>
+      </div>
+    </form>
 
-      <label class="field">Claude: вызовов в день
-        <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}" style="width:120px"></label>
-      {% if llm_available %}
-        <div class="sub"><span class="text-ok">{{ icon("sparkles") }} Claude подключён.</span> Сегодня вызовов: {{ llm_calls_today }} из {{ s.llm_daily_limit }}.</div>
-      {% else %}
-        <div class="sub">Claude не подключён (TRACKER_LLM=off или Claude Code не установлен).</div>
-      {% endif %}
-      <div><button class="btn primary">Сохранить</button></div>
-    </div>
-  </form>
+    <section class="card panel" id="toml">
+      <div class="panel-head"><h2>Экспорт и импорт товаров</h2></div>
+      <div class="body">
+        <div class="sub">Файл TOML: товары, категории, пороги и ссылки, без истории цен. Импорт добавляет новое и обновляет пороги, ничего не удаляет.</div>
+        <div><a class="btn" href="/export.toml">{{ icon("download") }}Скачать список товаров (.toml)</a></div>
+        {% if import_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>Импорт не выполнен: {{ import_error }}</span></div>{% endif %}
+        {% if import_report %}
+          <div class="notice ok" style="margin:0">{{ icon("circle-check") }}<span>Импорт выполнен: новых товаров {{ import_report.items_created }},
+            обновлено {{ import_report.items_updated }}, перенесено в другую категорию {{ import_report.items_moved }}, новых ссылок {{ import_report.sources_added }}.
+            {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</span></div>
+          {% for warning in import_report.warnings %}<div class="notice warn" style="margin:0">{{ icon("triangle-alert") }}<span>{{ warning }}</span></div>{% endfor %}
+        {% endif %}
+        <form method="post" action="/import" enctype="multipart/form-data" class="row">
+          <input type="file" name="file" accept=".toml" required style="flex:1;min-width:200px">
+          <button class="btn">{{ icon("upload") }}Импортировать</button>
+        </form>
+      </div>
+    </section>
+  </div>
 
   <div>
     <section class="card panel" id="telegram">
@@ -59,17 +72,41 @@
       </div>
     </section>
 
+    <section class="card panel" id="claude">
+      <div class="panel-head"><h2>Claude</h2><span class="spacer"></span>
+        {% if llm_available %}<span class="badge ok">Настроен</span>{% else %}<span class="badge err">Не настроен</span>{% endif %}</div>
+      <div class="body">
+        <div class="sub">Запасной разбор цены, когда парсер не справился. Работает под вашим аккаунтом Claude.</div>
+        {% if llm_available %}
+          <ul class="list">
+            <li><span>Токен</span><span class="num">
+              {% if llm_token %}{% set until, left = llm_token %}
+                <span class="{% if left <= 30 %}text-err{% endif %}">действует до {{ until.strftime("%d.%m.%Y") }} · {% if left < 0 %}истёк{% else %}осталось {{ left }} дн.{% endif %}</span>
+              {% else %}<span class="faint">срок неизвестен</span>{% endif %}</span></li>
+            <li><span>Последний удачный вызов</span><span class="num">{{ llm_last_ok | local if llm_last_ok else "—" }}</span></li>
+            <li><span>Вызовов сегодня</span><span class="num">{{ llm_calls_today }} из {{ s.llm_daily_limit }}</span></li>
+          </ul>
+          {% if not llm_token %}<div class="sub">Чтобы видеть срок токена и получать напоминание за месяц до конца, добавьте в .env дату выпуска: <span class="mono">TRACKER_CLAUDE_TOKEN_ISSUED=ГГГГ-ММ-ДД</span>.</div>{% endif %}
+        {% else %}
+          <div class="sub">Claude не подключён: TRACKER_LLM=off, Claude Code не установлен или нет CLAUDE_CODE_OAUTH_TOKEN.</div>
+        {% endif %}
+        <form method="post" action="/settings/llm" class="row">
+          <label class="field" style="flex:1">Вызовов в день
+            <input name="llm_daily_limit" type="number" min="0" max="1000" value="{{ s.llm_daily_limit }}" style="width:120px"></label>
+          <button class="btn" style="align-self:flex-end">Сохранить</button>
+        </form>
+      </div>
+    </section>
+
     <section class="card panel" id="backup">
       <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
-        {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}
-        {% if backup_git %}<span class="badge">Git</span>{% endif %}</div>
+        {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}</div>
       <div class="body">
         <div class="sub">Каждую ночь в 03:30 и перед каждым запуском новой версии.
-          {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}
-          {% if backup_git %}Ночная копия отправляется в git-репозиторий.{% endif %}</div>
+          {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}</div>
         {{ result(backup_result) }}
         {% if backup_files %}
-          <ul class="list">
+          <ul class="list scroll">
             {% for name, size, moment in backup_files %}<li><span class="mono">{{ name }}</span><span class="num nowrap">{{ size }} КБ · {{ moment | local }}</span></li>{% endfor %}
           </ul>
         {% endif %}
@@ -77,22 +114,26 @@
       </div>
     </section>
 
-    <section class="card panel" id="toml">
-      <div class="panel-head"><h2>Экспорт и импорт товаров</h2></div>
+    <section class="card panel" id="github">
+      <div class="panel-head"><h2>GitHub</h2><span class="spacer"></span>
+        {% if not git_remote %}<span class="badge">Не используется</span>
+        {% elif git_status and not git_status.ok %}<span class="badge err">Ошибка</span>
+        {% elif git_status %}<span class="badge ok">Настроен</span>
+        {% else %}<span class="badge">Ещё не отправлялось</span>{% endif %}</div>
       <div class="body">
-        <div class="sub">Файл TOML: товары, категории, пороги и ссылки, без истории цен. Импорт добавляет новое и обновляет пороги, ничего не удаляет.</div>
-        <div><a class="btn" href="/export.toml">{{ icon("download") }}Скачать список товаров (.toml)</a></div>
-        {% if import_error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>Импорт не выполнен: {{ import_error }}</span></div>{% endif %}
-        {% if import_report %}
-          <div class="notice ok" style="margin:0">{{ icon("circle-check") }}<span>Импорт выполнен: новых товаров {{ import_report.items_created }},
-            обновлено {{ import_report.items_updated }}, перенесено в другую категорию {{ import_report.items_moved }}, новых ссылок {{ import_report.sources_added }}.
-            {% if import_report.sources_added %}Цены по новым ссылкам появятся после ближайшего обхода.{% endif %}</span></div>
-          {% for warning in import_report.warnings %}<div class="notice warn" style="margin:0">{{ icon("triangle-alert") }}<span>{{ warning }}</span></div>{% endfor %}
+        {% if git_remote %}
+          <div class="sub">Ночная копия (только зашифрованная) отправляется в приватный репозиторий.</div>
+          <ul class="list">
+            <li><span>Репозиторий</span><span class="mono">{{ git_remote }}</span></li>
+            <li><span>Ключ (deploy key)</span><span class="mono">{{ git_key or "не найден" }}</span></li>
+            <li><span>Срок ключа</span><span>бессрочный — SSH-ключи не истекают</span></li>
+            <li><span>Последняя отправка</span><span class="num">{% if git_status and git_status.last_ok_at %}{{ git_status.last_ok_at | local }}{% else %}—{% endif %}</span></li>
+          </ul>
+          {% if git_status and not git_status.ok %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ git_status.error }}</span></div>{% endif %}
+          <div class="sub">Сверить ключ: GitHub → репозиторий → Settings → Deploy keys — отпечаток должен совпадать.</div>
+        {% else %}
+          <div class="sub">Копии хранятся только на сервере. Чтобы отправлять их в приватный репозиторий, задайте TRACKER_BACKUP_GIT_REMOTE и TRACKER_BACKUP_SSH_KEY.</div>
         {% endif %}
-        <form method="post" action="/import" enctype="multipart/form-data" class="row">
-          <input type="file" name="file" accept=".toml" required style="flex:1;min-width:200px">
-          <button class="btn">{{ icon("upload") }}Импортировать</button>
-        </form>
       </div>
     </section>
   </div>

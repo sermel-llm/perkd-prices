@@ -4,6 +4,7 @@
 и положить файл на место базы (см. README).
 """
 
+import json
 import logging
 import os
 import shutil
@@ -109,6 +110,53 @@ def run_backup(settings: Settings | None = None, now: datetime | None = None) ->
     log.info("резервная копия: %s", result.name)
 
     if settings.backup_git_remote:
-        pushed = push_to_git(result, settings)
+        try:
+            pushed = push_to_git(result, settings)
+        except Exception as e:
+            write_git_status(settings, ok=False, error=str(e))
+            raise
+        write_git_status(settings, ok=True)
         log.info("копия %s в git", "отправлена" if pushed else "не изменилась —")
     return result
+
+
+def _git_status_file(settings: Settings) -> Path:
+    return settings.backup_dir / "git-status.json"
+
+
+def write_git_status(settings: Settings, ok: bool, error: str | None = None) -> None:
+    """Итог последней отправки копии в git — для панели «GitHub» в настройках."""
+    data = {"ok": ok, "at": utcnow().isoformat(), "error": error}
+    if not ok:
+        previous = read_git_status(settings)
+        last_ok = previous.get("last_ok_at") if previous else None
+        data["last_ok_at"] = last_ok.isoformat() if last_ok else None
+    else:
+        data["last_ok_at"] = data["at"]
+    _git_status_file(settings).write_text(json.dumps(data, ensure_ascii=False))
+
+
+def read_git_status(settings: Settings) -> dict | None:
+    """Как write_git_status, но время — datetime (для шаблона), а не строка."""
+    try:
+        data = json.loads(_git_status_file(settings).read_text())
+    except (OSError, ValueError):
+        return None
+    for name in ("at", "last_ok_at"):
+        if data.get(name):
+            data[name] = datetime.fromisoformat(data[name])
+    return data
+
+
+def key_fingerprint(key: Path | None) -> str | None:
+    """Отпечаток SSH-ключа (SHA256:…) — чтобы узнать ключ в настройках GitHub."""
+    if not key or not key.exists():
+        return None
+    try:
+        result = subprocess.run(
+            ["ssh-keygen", "-lf", str(key)], capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    parts = result.stdout.split()
+    return parts[1] if result.returncode == 0 and len(parts) > 1 else None

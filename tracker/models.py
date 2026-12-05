@@ -3,7 +3,7 @@
 import enum
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -80,6 +80,7 @@ class Item(Base):
     # Порог уведомления: в копейках (rub) или в сотых долях процента (percent: 750 = 7,5%)
     threshold_type: Mapped[ThresholdType | None] = mapped_column(str_enum(ThresholdType))
     threshold_value: Mapped[int | None] = mapped_column(Integer)
+    # «Отслеживается»: товар в сводке и в срочных сообщениях Telegram; цены собираются всегда
     in_digest: Mapped[bool] = mapped_column(Boolean, default=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
@@ -196,3 +197,18 @@ class NotificationLog(Base):
     )
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class CrawlRun(Base):
+    """Итог обхода: переживает перезапуск сервиса (главная, «События»)."""
+
+    __tablename__ = "crawl_run"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    finished_at: Mapped[datetime] = mapped_column(UtcDateTime(), index=True)
+    checked: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    # Тексты ошибок источников и события обхода: [{"text": "...", "urgent": true}]
+    errors: Mapped[list] = mapped_column(JSON, default=list)
+    events: Mapped[list] = mapped_column(JSON, default=list)

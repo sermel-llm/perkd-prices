@@ -110,6 +110,9 @@ def test_crawl_report_has_events(session):
         report = crawl_all(session, sleep=lambda _: None)
     assert [e.kind for e in report.events] == ["source_failing", "source_failing"]
     assert crawl.last_report is report and report.finished_at is not None
+    run = crawl.latest_run(session)  # итог сохранён в базе и переживёт перезапуск
+    assert (run.checked, run.failed, len(run.errors)) == (2, 2, 2)
+    assert run.events[0]["urgent"] is False and "не проверяется" in run.events[0]["text"]
 
 
 @respx.mock

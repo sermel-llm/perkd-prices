@@ -93,7 +93,7 @@ def test_urgent_message_text(session):
     message = messages.urgent_low(event)
     assert "SSD &lt;1TB&gt;" in message.text  # имя экранировано для HTML
     assert "27 000 ₽" in message.text and "был 30 000 ₽" in message.text
-    assert "от базовой −6,9%" in message.text and "ниже порога ✅" in message.text
+    assert "· −10,0% ·" in message.text and "ниже порога ✅" in message.text
     assert message.buttons == [("Открыть kns.ru", "https://kns.ru/ssd/SSD <1TB>")]
     assert message.key == f"low:{item.id}:2700000"
 
@@ -266,3 +266,38 @@ def test_heartbeat_mentions_error_count(session):
     session.commit()
     beat = messages.digest([item], utcnow(), "01.12", only_changes=True, heartbeat=True)
     assert beat.text.endswith("⚠️ Ошибок: 1. Подробности")
+
+
+def test_untracked_item_is_silent(session):
+    item = make_item(session, [(28000, 30), (26000, 0)], name="SSD", in_digest=False)
+    event = Event(
+        EventKind.NEW_ALL_TIME_LOW, item, price=2600000, previous=2800000, source=item.sources[0]
+    )
+    service.notify_report(session, CrawlReport(events=[event]))
+    assert session.query(NotificationLog).count() == 0
+
+
+def test_claude_token_reminder(session, monkeypatch):
+    from datetime import date
+
+    from tracker import llm
+
+    monkeypatch.setenv("TRACKER_CLAUDE_TOKEN_ISSUED", "2025-12-20")
+    get_settings.cache_clear()
+    until, left = llm.token_expires(date(2026, 12, 5))
+    assert until == date(2026, 12, 20) and left == 15
+    monkeypatch.setattr(llm, "token_expires", lambda: (until, left))
+    service.check_claude_token(session)
+    service.check_claude_token(session)  # та же неделя — без повтора
+    logs = session.query(NotificationLog).all()
+    assert len(logs) == 1 and "Токен Claude истекает через 15 дн." in logs[0].text
+
+
+def test_previous_price_falls_back_to_last_value(session):
+    from tracker.rules import previous_price
+
+    item = make_item(session, [(30000, 5), (28000, 0)], name="Новый")  # вчерашних данных нет
+    assert previous_price(item, utcnow()) == (3000000, False)
+    text = messages.digest([item], utcnow(), "05.12", False, True).text.replace("\xa0", " ")
+    assert "Ранее · <s>30 000 ₽</s> · 🟢 −6,7%" in text
+    assert previous_price(make_item(session, [(1000, 0)], name="Один"), utcnow()) is None

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head">
+<div class="page-head grid4">
   <div>
     <div class="crumbs">prices</div>
     <h1>Товары</h1>
@@ -10,11 +10,12 @@
       {% else %}Лучшие цены по рынку{% endif %}
     </div>
   </div>
-  <span class="spacer"></span>
-  <a class="btn" href="/export.toml">{{ icon("download") }}Экспорт</a>
-  <form method="post" action="/crawl">
-    <button class="btn primary" {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обойти сейчас</button>
-  </form>
+  <div class="actions">
+    <a class="btn" href="/export.toml">{{ icon("download") }}Экспорт</a>
+    <form method="post" action="/crawl">
+      <button class="btn primary" {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить сейчас</button>
+    </form>
+  </div>
 </div>
 
 <div class="stats">
@@ -61,29 +62,27 @@
           {% endif %}
         </div>
         {% if items %}
-        <table>
+        <table class="items">
+          <colgroup><col class="c-name"><col><col><col class="hide-sm"><col class="hide-sm"><col></colgroup>
           <thead><tr>
-            <th>Товар</th><th class="r">Лучшая цена</th><th class="r hide-sm">От базовой</th>
-            <th class="r hide-sm">Порог</th><th>Магазин</th><th>Статус</th>
+            <th>Товар</th><th>Текущая цена</th><th>Динамика</th>
+            <th class="hide-sm">Ист. минимум</th><th class="hide-sm">Отслеживание</th><th>Ошибки</th>
           </tr></thead>
           <tbody>
           {% for item in items %}
             {% set best = best_price(item) %}
-            {% set limit = threshold_price(item) %}
+            {% set low = all_time_low(item) %}
             {% set errors = item.sources | selectattr("last_error") | list | length %}
-            {% set delta = delta_percent(best.price if best else None, item.baseline_price) %}
             <tr>
               <td><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
                 <div class="sub">{{ item.sources | length }} источников</div></td>
-              <td class="r num nowrap"><strong>{{ best.price | rub if best else "—" }}</strong></td>
-              <td class="r num hide-sm {% if delta and delta < 0 %}text-ok{% elif delta and delta > 0 %}text-err{% else %}faint{% endif %}">{{ delta | delta }}</td>
-              <td class="r num hide-sm muted nowrap">{{ limit | rub if limit else "—" }}</td>
-              <td class="nowrap">{% if best %}<a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
-              <td class="nowrap">
-                {% if best and limit and best.price <= limit %}<span class="badge ok">{{ icon("trending-down") }}Ниже порога</span>{% endif %}
-                {% if errors %}<span class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</span>{% endif %}
-                {% if not errors and not (best and limit and best.price <= limit) %}<span class="faint">—</span>{% endif %}
-              </td>
+              <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>
+                <div class="sub"><a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a></div>
+                {% else %}<span class="faint">—</span>{% endif %}</td>
+              <td class="nowrap">{{ trend(day_change(item)) }}</td>
+              <td class="num nowrap hide-sm">{% if low %}{{ low.price | rub }}{% else %}<span class="faint">—</span>{% endif %}</td>
+              <td class="hide-sm">{% if item.in_digest %}<span class="badge ok">{{ icon("bell") }}Да</span>{% else %}<span class="badge">Нет</span>{% endif %}</td>
+              <td class="nowrap">{% if errors %}<a href="/items/{{ item.id }}" class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
             </tr>
           {% endfor %}
           </tbody>

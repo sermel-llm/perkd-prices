@@ -197,3 +197,57 @@ summary { cursor: pointer; }
   .tabs a { padding: 6px 8px; }
   .brand .mod { display: none; }
 }
+
+/* Шапка страницы по модульной сетке: текст — 3 колонки, кнопки — 4-я колонка,
+   зазор между кнопками равен зазору между блоками */
+.page-head.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
+.page-head.grid4 > :first-child { grid-column: span 3; }
+.page-head .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.page-head .actions .btn { width: 100%; justify-content: center; }
+
+/* Таблица товаров: все значения по левому краю, колонки равной ширины */
+table.items { table-layout: fixed; }
+table.items col.c-name { width: 28%; }
+table.items th, table.items td { text-align: left; }
+table.items td .sub a { color: inherit; }
+a.badge:hover { text-decoration: none; filter: brightness(1.1); }
+
+@media (max-width: 760px) {
+  .page-head.grid4 { grid-template-columns: 1fr; }
+  .page-head.grid4 > :first-child { grid-column: auto; }
+  table.items { table-layout: auto; }
+}
+
+/* Уведомления в Telegram: подписка на товар (по мотивам ARC Action Swap) */
+.track { display: flex; align-items: center; }
+/* Подпись между двумя линиями во всю ширину блока */
+.track-note { font-size: 13px; color: var(--muted); padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.pill { position: relative; display: inline-grid; height: 34px; padding: 0 12px; border-radius: 6px; font: 500 13px var(--sans); cursor: pointer; white-space: nowrap; border: 1px solid var(--border); transition: background .2s, color .2s, border-color .2s; }
+.pill > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: opacity .18s, transform .18s; }
+.pill .icon { width: 15px; height: 15px; }
+.pill.off { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.pill.off:hover { opacity: .9; }
+.pill.on { background: var(--panel); color: var(--fg); }
+.pill.on:hover { background: var(--subtle); }
+.pill.on .icon { color: var(--accent); }
+.pill .pill-hover { opacity: 0; transform: translateY(4px); }
+.pill.on:hover, .pill.on:focus-visible { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.pill.on:hover .pill-state, .pill.on:focus-visible .pill-state { opacity: 0; transform: translateY(-4px); }
+.pill.on:hover .pill-hover, .pill.on:focus-visible .pill-hover { opacity: 1; transform: none; color: var(--danger); }
+.pill.on:hover .pill-hover .icon { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .pill, .pill > span { transition: none; } }
+form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+/* Сегментированный переключатель (shadcn Toggle Group) */
+.segmented { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 4px; padding: 3px; background: var(--subtle); border-radius: 8px; }
+.segmented label { position: relative; }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.segmented span { display: block; text-align: center; padding: 5px 8px; border-radius: 6px; font-weight: 500; color: var(--muted); font-size: 13px; }
+.segmented input:checked + span { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.segmented input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--info) 40%, transparent); }
+.input-unit { position: relative; display: block; }
+.input-unit input { width: 100%; padding-right: 32px; }
+.input-unit .unit { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 400; }
+.field[hidden] { display: none; }
+.segmented.two { grid-template-columns: 1fr 1fr; }
+.list.scroll { max-height: 260px; overflow-y: auto; padding-right: 6px; }
+.settings-grid > div > .panel:last-child { margin-bottom: 0; }

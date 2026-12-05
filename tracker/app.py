@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
+import tracker.backup as backup_module
 import tracker.crawl as crawl_module
 from tracker import __version__, auth, llm, scheduler
 from tracker.backup import BackupError, run_backup
@@ -49,6 +50,7 @@ from tracker.notify import service as notify_service
 from tracker.notify import telegram
 from tracker.parsers.base import parse_price
 from tracker.pricing import all_time_low, best_price, chart_data, latest_point, threshold_price
+from tracker.rules import previous_price
 from tracker.settings import get_settings
 from tracker.toml_io import export_items, import_items
 from tracker.urls import clean_url, domain_of
@@ -114,7 +116,7 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     ).all()
     context = {"categories": categories, "crawl_started": crawl == "started"}
     context["crawl_running"] = is_crawl_running()
-    context["report"] = crawl_module.last_report
+    context["report"] = crawl_module.latest_run(session)
     context["next_crawl"] = scheduler.next_crawl()
     context["next_digest"] = scheduler.next_digest()
     items = [i for c in categories for i in c.items if not i.archived]
@@ -142,7 +144,8 @@ def journal_text(row: NotificationLog) -> str:
         for line in row.text.split("\n")
         if line.strip()
     ]
-    lines = [line for line in lines if line]
+    # Шапка «perkd / price-tracker» есть у каждого сообщения — в журнале она не нужна
+    lines = [line for line in lines if line and line != "perkd / price-tracker"]
     take = 1 if row.kind == "digest" else 2
     return " · ".join(lines[:take])[:160]
 
@@ -167,7 +170,10 @@ def recent_notifications(session: Session, limit: int) -> list[dict]:
 
 @app.get("/events", response_class=HTMLResponse)
 def events_page(request: Request, session: SessionDep):
-    context = {"events": recent_notifications(session, 100), "report": crawl_module.last_report}
+    context = {
+        "events": recent_notifications(session, 100),
+        "report": crawl_module.latest_run(session),
+    }
     return templates.TemplateResponse(request, "events.html", context)
 
 
@@ -245,8 +251,38 @@ def format_delta(value: float | None) -> str:
     return f"{value:+.1f}%".replace(".", ",").replace("-", "−")
 
 
+def day_change(item: Item) -> float | None:
+    """Изменение цены к вчерашней (или к предыдущему значению) в процентах, как в сводке."""
+    best = best_price(item)
+    previous = previous_price(item, utcnow())
+    if best is None or previous is None:
+        return None
+    return delta_percent(best.price, previous[0])
+
+
+def trend(value: float | None) -> Markup:
+    """Бейдж динамики цены: ↘ 2,6% зелёный (подешевело), ↗ 2,6% красный (подорожало)."""
+    if value is None:
+        return Markup('<span class="faint">—</span>')
+    if round(value, 1) == 0:
+        return Markup('<span class="badge">0%</span>')
+    down = value < 0
+    text = f"{abs(value):.1f}%".replace(".", ",")
+    return Markup(
+        f'<span class="badge {"ok" if down else "err"}" '
+        f'title="{"подешевело" if down else "подорожало"}">'
+        f"{icon('trending-down' if down else 'trending-up')}{text}</span>"
+    )
+
+
 templates.env.filters["delta"] = format_delta
-templates.env.globals.update(icon=icon, delta_percent=delta_percent)
+templates.env.globals.update(
+    icon=icon,
+    delta_percent=delta_percent,
+    day_change=day_change,
+    trend=trend,
+    previous_price=lambda item: previous_price(item, utcnow()),
+)
 templates.env.globals["next_runs"] = lambda: (scheduler.next_crawl(), scheduler.next_digest())
 
 
@@ -256,6 +292,7 @@ def format_percent(hundredths: int) -> str:
 
 
 templates.env.filters["percent"] = format_percent
+templates.env.filters["thousands"] = lambda n: f"{n:,}".replace(",", " ")
 templates.env.globals.update(
     all_time_low=all_time_low,
     best_price=best_price,
@@ -381,8 +418,8 @@ def delete_source(session: SessionDep, source_id: int):
 
 
 def parse_threshold(kind: str, value: str) -> tuple[ThresholdType | None, int | None, str | None]:
-    """Форма порога → (тип, значение, ошибка). Пустой тип — порог выключен."""
-    if not kind:
+    """Форма порога → (тип, значение, ошибка). Пустой тип или значение — порога нет."""
+    if not kind or not value.strip():
         return None, None, None
     if kind == ThresholdType.RUB:
         amount = parse_price(value)
@@ -405,15 +442,30 @@ def update_item_settings(
     item_id: int,
     threshold_type: Annotated[str, Form()] = "",
     threshold_value: Annotated[str, Form()] = "",
-    in_digest: Annotated[bool, Form()] = False,  # снятый чекбокс браузер не отправляет
+    in_digest: Annotated[bool | None, Form()] = None,  # нет поля — отслеживание не меняется
 ):
     item = get_item(session, item_id)
     kind, value, error = parse_threshold(threshold_type, threshold_value)
     if error:
         return render_item(request, item, settings_error=error)
-    item.threshold_type, item.threshold_value, item.in_digest = kind, value, in_digest
+    item.threshold_type, item.threshold_value = kind, value
+    best = best_price(item)
+    if kind == ThresholdType.PERCENT and best:
+        # Порог в % считается от цены на момент сохранения (хранится в baseline_price)
+        item.baseline_price = best.price
+    if in_digest is not None:
+        item.in_digest = in_digest
     session.commit()
     return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/track")
+def track_item(session: SessionDep, item_id: int, on: Annotated[bool, Form()] = False):
+    """«Отслеживать цену» / «Выключить»: уведомления о товаре в Telegram."""
+    item = get_item(session, item_id)
+    item.in_digest = on
+    session.commit()
+    return RedirectResponse(f"/items/{item_id}#notify", status_code=303)
 
 
 def get_app_settings(session: Session) -> AppSettings:
@@ -463,11 +515,16 @@ def render_settings(
         "backup_files": backup_files(),
         "backup_encrypted": bool(env.backup_age_recipient),
         "backup_git": bool(env.backup_git_remote),
+        "git_remote": env.backup_git_remote,
+        "git_status": backup_module.read_git_status(env) if env.backup_git_remote else None,
+        "git_key": backup_module.key_fingerprint(env.backup_ssh_key),
     }
     session = Session.object_session(settings)  # та же сессия, что у запроса
     context |= {
         "llm_available": Extractor(session).available,
         "llm_calls_today": llm.calls_today(session),
+        "llm_last_ok": llm.last_success(session),
+        "llm_token": llm.token_expires(),
     }
     status = 400 if error or import_error else 200
     return templates.TemplateResponse(request, "settings.html", context, status_code=status)
@@ -486,7 +543,7 @@ def save_settings(
     digest_times: Annotated[str, Form()],
     quiet_start: Annotated[str, Form()],
     quiet_end: Annotated[str, Form()],
-    llm_daily_limit: Annotated[int, Form(ge=0, le=1000)],
+    llm_daily_limit: Annotated[int | None, Form(ge=0, le=1000)] = None,  # панель Claude
     digest_only_changes: Annotated[bool, Form()] = False,
     heartbeat: Annotated[bool, Form()] = False,
 ):
@@ -506,12 +563,20 @@ def save_settings(
     settings.crawl_times = ", ".join(crawl)
     settings.digest_times = ", ".join(digest)
     settings.quiet_start, settings.quiet_end = quiet[0][0], quiet[1][0]
-    settings.llm_daily_limit = llm_daily_limit
+    if llm_daily_limit is not None:
+        settings.llm_daily_limit = llm_daily_limit
     settings.digest_only_changes = digest_only_changes
     settings.heartbeat = heartbeat
     session.commit()
     scheduler.set_times(crawl, digest)  # новое расписание действует сразу, без перезапуска
     return RedirectResponse("/settings?saved=true", status_code=303)
+
+
+@app.post("/settings/llm")
+def save_llm_settings(session: SessionDep, llm_daily_limit: Annotated[int, Form(ge=0, le=1000)]):
+    get_app_settings(session).llm_daily_limit = llm_daily_limit
+    session.commit()
+    return RedirectResponse("/settings?saved=true#claude", status_code=303)
 
 
 def run_crawl_in_background() -> None:
@@ -645,5 +710,5 @@ def backup_files() -> list[tuple[str, int, datetime]]:
     )
     return [
         (p.name, max(1, p.stat().st_size // 1024), datetime.fromtimestamp(p.stat().st_mtime, UTC))
-        for p in files[:8]
+        for p in files[:60]
     ]

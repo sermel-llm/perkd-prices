@@ -53,7 +53,8 @@ def all_time_low(item: Item) -> BestPrice | None:
 def threshold_price(item: Item) -> int | None:
     """Порог в копейках: цена, ниже которой товар попадает в уведомления.
 
-    rub — абсолютная цена; percent — снижение от базовой цены
+    rub — абсолютная цена; percent — снижение от цены на момент сохранения порога
+    (она хранится в baseline_price)
     (threshold_value в сотых долях процента: 750 = 7,5%).
     """
     if item.threshold_type is None or item.threshold_value is None:
