@@ -268,3 +268,21 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .scroll::-webkit-scrollbar-thumb:hover { background-color: var(--faint); }
 .scroll::-webkit-scrollbar-button { display: none; }
 @media (max-width: 760px) { #backup .list.scroll { flex: none; max-height: 260px; } }
+
+/* Ручной ввод цены у источника с ошибкой: кнопка + окно (Basecoat Popover) */
+.btn.icon-only { padding: 0 6px; }
+.popover { margin: 0; width: 300px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); text-align: left; white-space: normal; }
+/* Окно открывается под кнопкой там, где браузер умеет привязку (anchor positioning); иначе — по центру */
+@supports (position-anchor: --a) {
+  .popover { position-area: bottom span-left; margin-top: 6px; position-try-fallbacks: flip-block; }
+}
+.popover::backdrop { background: transparent; }
+.popover form { display: grid; gap: 14px; }
+.popover-head strong { font-size: 15px; font-weight: 600; }
+.popover-head .sub { margin-top: 4px; }
+.popover-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 12px; font-size: 13px; font-weight: 500; }
+.popover-row input { width: 100%; }
+.popover-actions { display: flex; align-items: center; gap: 8px; }
+.popover .input-unit input { width: 100%; }
+.badge.manual { color: var(--warn); background: var(--warn-soft); border-color: transparent; }

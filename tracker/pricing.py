@@ -5,13 +5,49 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
-from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
+from tracker.models import Availability, Item, PricePoint, Source, SourceMethod, ThresholdType
+from tracker.settings import get_settings
 
 
 def latest_point(source: Source) -> PricePoint | None:
-    """Последняя успешная (без ошибки) точка цены источника."""
-    points = [p for p in source.prices if p.error is None and p.effective_price]
-    return max(points, key=lambda p: p.checked_at, default=None)
+    """Последняя успешная (без ошибки) точка цены источника.
+
+    Цена, введённая вручную, действует только в день ввода (по местному времени).
+    """
+    today = local_today()
+    points = [
+        p
+        for p in source.prices
+        if p.error is None
+        and p.effective_price
+        and (p.method != SourceMethod.MANUAL or _local_date(p.checked_at, _zone()) == today)
+    ]
+    return max(points, key=lambda p: _aware(p.checked_at), default=None)
+
+
+def _zone() -> ZoneInfo:
+    return ZoneInfo(get_settings().timezone)
+
+
+def local_today() -> date:
+    return datetime.now(_zone()).date()
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def manual_point_today(source: Source) -> PricePoint | None:
+    """Цена, введённая вручную сегодня, если есть."""
+    today = local_today()
+    return next(
+        (
+            p
+            for p in source.prices
+            if p.method == SourceMethod.MANUAL and _local_date(p.checked_at, _zone()) == today
+        ),
+        None,
+    )
 
 
 @dataclass
