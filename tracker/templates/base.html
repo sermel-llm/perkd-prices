@@ -80,7 +80,7 @@
       box.hidden = false;
       box.dataset.state = st.failed ? "warn" : "ok";
       box.querySelector(".label").textContent = "Обновление цен для " + st.scope;
-      box.querySelector(".count").textContent = ok + " из " + st.total;
+      box.querySelector(".count").textContent = ok + "/" + st.total;
       box.querySelector(".crawl-result").textContent = st.failed
         ? `Цены обновлены для ${ok} из ${st.total} источников, ошибок: ${st.failed}`
         : `Цены успешно обновлены для ${ok} из ${st.total} источников`;
@@ -93,7 +93,7 @@
       if (st.running) {
         seen = true; busy(true, st.key); box.hidden = false; box.dataset.state = "running";
         box.querySelector(".label").textContent = "Обновление цен для " + st.scope + (st.retrying ? " · повторная попытка" : "");
-        box.querySelector(".count").textContent = st.done + " из " + st.total;
+        box.querySelector(".count").textContent = st.done + "/" + st.total;
         box.querySelector(".progress > span").style.width = (st.total ? (100 * st.done) / st.total : 0) + "%";
         return setTimeout(tick, 1000);
       }
