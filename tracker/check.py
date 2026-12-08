@@ -6,7 +6,7 @@ import httpx
 from tracker.fetch import FetchError, fetch
 from tracker.llm import LlmError
 from tracker.models import SourceMethod
-from tracker.parsers import parse
+from tracker.parsers import fetch_url, parse
 from tracker.parsers.base import PriceResult
 
 # Claude как извлекатель: (url, html) → цена или LlmError
@@ -47,7 +47,7 @@ def check_source(
     Капча и блокировки Claude не обходит: страницы просто нет.
     """
     try:
-        html = fetch(url, client)
+        html = fetch(fetch_url(url), client)
     except FetchError as e:
         return CheckResult(error=str(e))
 

@@ -2,6 +2,11 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 
+## [1.7.1]
+
+### Добавлено
+- technov-shop.ru: цена, старая цена, наличие и картинка товара. Сайт — React-приложение без цены в HTML, поэтому трекер читает тот же открытый JSON, что и страница (`/api/products/<id>`).
+
 ## [1.7.0]
 
 ### Добавлено
