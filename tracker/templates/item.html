@@ -10,16 +10,24 @@
   {# Картинка товара: клик открывает окно «Загрузить файл / Взять из магазина / Удалить» #}
   <button type="button" class="thumb-btn" popovertarget="image-menu" style="anchor-name: --image-menu"
           title="Картинка товара" aria-label="Картинка товара">{{ thumb(item, "lg") }}</button>
+  <script>
+    // Ожидание загрузки картинки: текст кнопки меняется, кнопка неактивна (вращается только «Обновить»)
+    function busyButton(el, text) {
+      el.classList.add("pending");
+      el.querySelector(".btn-text").textContent = text;
+      if (el.tagName === "BUTTON") el.disabled = true;
+    }
+  </script>
   <div popover id="image-menu" class="popover image-popover" style="position-anchor: --image-menu">
     <div class="popover-head"><strong>Картинка товара</strong>
       <div class="sub">Уменьшается до 512 px. Файл — до 5 МБ.</div></div>
     <form method="post" action="/items/{{ item.id }}/image" enctype="multipart/form-data">
-      <label class="btn sm">{{ icon("upload") }}Загрузить файл
-        <input type="file" name="file" accept="image/*" hidden onchange="this.form.submit()"></label>
+      <label class="btn sm">{{ icon("upload") }}<span class="btn-text">Загрузить файл</span>
+        <input type="file" name="file" accept="image/*" hidden onchange="busyButton(this.closest('label'), 'Загружаю…'); this.form.submit()"></label>
     </form>
     {% if item.sources %}
     <form method="post" action="/items/{{ item.id }}/image/fetch">
-      <button class="btn sm" onclick="this.classList.add('spinning')">{{ icon("download") }}Взять из магазина</button>
+      <button class="btn sm" onclick="setTimeout(() => busyButton(this, 'Загружаю из магазина…'))">{{ icon("download") }}<span class="btn-text">Взять из магазина</span></button>
     </form>
     {% endif %}
     {% if item.image %}
