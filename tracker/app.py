@@ -754,7 +754,7 @@ def crawl_category(session: SessionDep, background: BackgroundTasks, category_id
         raise HTTPException(status_code=404, detail="Категория не найдена")
     if not is_crawl_running():
         ids = {i.id for i in category.items if not i.archived}
-        scope = f"категория «{category.name}»"
+        scope = f"категории «{category.name}»"
         background.add_task(run_crawl_in_background, ids, scope, f"category:{category_id}")
     return RedirectResponse(f"/?crawl=started#category-{category_id}", status_code=303)
 
@@ -764,7 +764,7 @@ def crawl_item(session: SessionDep, background: BackgroundTasks, item_id: int):
     """Обновить цены одного товара — например, проверить проблемный источник."""
     item = get_item(session, item_id)
     if not is_crawl_running():
-        scope = f"товар «{item.name}»"
+        scope = f"товара «{item.name}»"
         background.add_task(run_crawl_in_background, {item.id}, scope, f"item:{item.id}")
     return RedirectResponse(f"/items/{item_id}?crawl=started", status_code=303)
 
@@ -780,6 +780,7 @@ def crawl_status():
         "scope": p.scope,
         "key": p.key,
         "retrying": p.retrying,
+        "failed": p.failed,  # источников с ошибкой в последнем обходе (после повторов)
         # Сколько секунд назад закончился последний обход: страница после нажатия кнопки
         # может не застать короткий обход (один товар) и по этому полю понимает, что он прошёл
         "finished_ago": None if p.finished_at is None else time.monotonic() - p.finished_at,

@@ -32,9 +32,17 @@
   <main class="page">
     {% if auth_warning() %}<div class="notice warn">{{ icon("triangle-alert") }}<span>{{ auth_warning() }}</span></div>{% endif %}
     {# Полоса хода обхода: показывает скрипт ниже, пока /crawl/status отвечает running #}
-    <div class="crawl-progress" data-crawl-progress hidden>
-      <div class="crawl-progress-text"><span class="label">Обновление цен</span><span class="count num"></span></div>
-      <div class="progress" role="progressbar" aria-label="Ход обновления цен"><span></span></div>
+    <div class="crawl-progress" data-crawl-progress hidden role="status">
+      <span class="crawl-icon">
+        <span class="when-running spinning-icon">{{ icon("refresh-cw") }}</span>
+        <span class="when-ok">{{ icon("circle-check") }}</span>
+        <span class="when-warn">{{ icon("triangle-alert") }}</span>
+      </span>
+      <div class="crawl-progress-body">
+        <div class="crawl-progress-text"><span class="label">Обновление цен</span><span class="count num"></span></div>
+        <div class="progress" role="progressbar" aria-label="Ход обновления цен"><span></span></div>
+        <div class="crawl-result"></div>
+      </div>
     </div>
     {% block content %}{% endblock %}
   </main>
@@ -66,20 +74,32 @@
       catch { busy(false); return; }
       pending = true; tries = 0; tick();
     });
+    // Итог: галочка и зелёное «успешно» (или предупреждение об ошибках) 3 секунды, затем перезагрузка
+    function finish(st) {
+      const ok = st.total - st.failed;
+      box.hidden = false;
+      box.dataset.state = st.failed ? "warn" : "ok";
+      box.querySelector(".label").textContent = "Обновление цен для " + st.scope;
+      box.querySelector(".count").textContent = ok + " из " + st.total;
+      box.querySelector(".crawl-result").textContent = st.failed
+        ? `Цены обновлены для ${ok} из ${st.total} источников, ошибок: ${st.failed}`
+        : `Цены успешно обновлены для ${ok} из ${st.total} источников`;
+      setTimeout(reload, 3000);
+    }
     async function tick() {
       let st;
       try { st = await (await fetch("/crawl/status", { cache: "no-store" })).json(); }
       catch { return setTimeout(tick, 3000); }
       if (st.running) {
-        seen = true; busy(true, st.key); box.hidden = false;
-        box.querySelector(".label").textContent = "Обновление цен: " + st.scope + (st.retrying ? " · повторная попытка" : "");
+        seen = true; busy(true, st.key); box.hidden = false; box.dataset.state = "running";
+        box.querySelector(".label").textContent = "Обновление цен для " + st.scope + (st.retrying ? " · повторная попытка" : "");
         box.querySelector(".count").textContent = st.done + " из " + st.total;
         box.querySelector(".progress > span").style.width = (st.total ? (100 * st.done) / st.total : 0) + "%";
         return setTimeout(tick, 1000);
       }
-      if (seen) return reload();
+      if (seen) return finish(st);
       // Обход ещё не начался — или уже кончился (один товар — секунды)
-      if (pending && st.finished_ago !== null && st.finished_ago < 15) return reload();
+      if (pending && st.finished_ago !== null && st.finished_ago < 15) return finish(st);
       if (pending && ++tries < 6) return setTimeout(tick, 500);
       busy(false); box.hidden = true;
       if (url.searchParams.has("crawl")) { url.searchParams.delete("crawl"); history.replaceState(null, "", url); }

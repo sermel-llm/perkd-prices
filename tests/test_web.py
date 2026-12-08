@@ -515,8 +515,8 @@ def test_crawl_item_and_category(client, monkeypatch):
     client.post("/items/1/crawl")
     client.post("/categories/1/crawl")
     assert calls == [
-        ({1}, "товар «SSD Samsung 9100 Pro»", "item:1"),
-        ({1}, "категория «Накопители»", "category:1"),
+        ({1}, "товара «SSD Samsung 9100 Pro»", "item:1"),
+        ({1}, "категории «Накопители»", "category:1"),
     ]
     assert client.post("/categories/99/crawl").status_code == 404
 

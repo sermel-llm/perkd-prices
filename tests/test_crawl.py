@@ -208,11 +208,11 @@ def test_crawl_only_selected_items(session):
     session.commit()
     respx.get(NIX + "?ram").respond(403)
 
-    report = crawl_all(session, sleep=lambda _: None, item_ids={other.id}, scope="товар «RAM»")
+    report = crawl_all(session, sleep=lambda _: None, item_ids={other.id}, scope="товара «RAM»")
 
     assert report.checked == 1
     assert crawl_module.progress.total == crawl_module.progress.done == 1
-    assert crawl_module.progress.scope == "товар «RAM»"
+    assert crawl_module.progress.scope == "товара «RAM»"
     assert session.query(CrawlRun).count() == 0
     assert session.get(Source, 1).prices == []  # SSD не трогали
     assert session.get(Source, 2).prices == []

@@ -115,7 +115,7 @@ def notify_report(session: Session, report: CrawlReport) -> None:
 def crawl_and_notify(
     session: Session,
     item_ids: set[int] | None = None,
-    scope: str = "все товары",
+    scope: str = "всех товаров",
     key: str = "all",
 ) -> CrawlReport | None:
     """Обход + уведомления. Используют расписание и кнопки «Обновить» (все, категория, товар)."""
