@@ -2,7 +2,7 @@
 {% block title %}Вход{% endblock %}
 {% block content %}
 <section class="card panel login">
-  <div class="panel-head"><div><h2>Вход</h2><div class="desc" style="margin-top:6px">perkd/prices — трекер цен</div></div></div>
+  <div class="panel-head"><div><h2>Вход</h2><div class="desc" style="margin-top:6px">perkd/price-tracker — трекер цен</div></div></div>
   <form method="post" action="/login" class="body">
     {% if error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ error }}</span></div>{% endif %}
     <input type="hidden" name="next" value="{{ next }}">

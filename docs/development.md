@@ -5,7 +5,7 @@
 Один процесс: веб-приложение FastAPI, внутри которого в фоновом потоке работает планировщик.
 
 ```
-браузер ──HTTPS──► Caddy (репозиторий perkd) ──► perkd-prices :8000
+браузер ──HTTPS──► Caddy (репозиторий perkd) ──► price-tracker :8000
                                                  ├── интерфейс: FastAPI + Jinja2, Chart.js
                                                  ├── планировщик (APScheduler): обходы, сводки, досылка, бэкап
                                                  ├── обход: fetch → парсер → (Claude) → история цен
@@ -43,7 +43,7 @@
 
 | | Разработка | Рабочий сервер |
 |---|---|---|
-| Запуск | venv + `uvicorn --reload` | Docker Compose (`perkd` + `perkd-prices`) |
+| Запуск | venv + `uvicorn --reload` | Docker Compose (`perkd` + `price-tracker`) |
 | Код | любая ветка | только тег `vX.Y.Z` |
 | База | своя тестовая `data/tracker.db` | рабочая, на томе `/data` |
 | Telegram | сообщения с пометкой `[dev]` | настоящие |

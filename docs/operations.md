@@ -1,6 +1,6 @@
 # Эксплуатация
 
-Все команды — на сервере, в папке трекера (`cd ~/perkd-prices`), если не сказано иное.
+Все команды — на сервере, в папке трекера (`cd ~/price-tracker`), если не сказано иное.
 
 ## Обновление
 
@@ -46,7 +46,7 @@ docker compose up -d --build
 git clone git@github.com:<вы>/prices-data.git && cd prices-data
 git log --oneline -- tracker.db.age        # выбрать дату; по умолчанию — последняя
 age -d -i backup-key.txt tracker.db.age > tracker.db
-scp tracker.db user@<сервер>:~/perkd-prices/tracker.db.restored
+scp tracker.db user@<сервер>:~/price-tracker/tracker.db.restored
 ```
 
 На сервере:
@@ -96,7 +96,7 @@ cd ~/perkd && docker compose logs --tail 50 caddy   # HTTPS и сертифик�
 | Признак | Причина | Что делать |
 |---|---|---|
 | Сайт не открывается, браузер ругается на сертификат | DNS ещё не обновился или закрыты порты 80/443 | `dig +short <домен>` должен вернуть IP сервера; `sudo ufw status`; журнал Caddy |
-| `502 Bad Gateway` | трекер не запущен или не в сети `web` | `docker compose ps`; `docker compose up -d`; `docker network inspect web` — там должны быть `caddy` и `perkd-prices` |
+| `502 Bad Gateway` | трекер не запущен или не в сети `web` | `docker compose ps`; `docker compose up -d`; `docker network inspect web` — там должны быть `caddy` и `price-tracker` |
 | При входе «Слишком много неудачных попыток» | 5 неверных паролей за 15 минут | подождать 15 минут или перезапустить контейнер |
 | Забыли пароль | — | новый хэш `tracker hash-password` в `.env`, `docker compose up -d` |
 | Вверху страницы предупреждение о входе | не задан `TRACKER_PASSWORD_HASH` или `TRACKER_SECRET_KEY` | заполнить `.env` по [install.md](install.md#4-трекер) |
@@ -107,3 +107,28 @@ cd ~/perkd && docker compose logs --tail 50 caddy   # HTTPS и сертифик�
 | ⚠️ «Claude: дневной лимит вызовов Claude исчерпан» | слишком много источников идут через Claude | поднять лимит в «Настройках» или добавить парсер для магазина |
 | Резервная копия не уходит в git | deploy key без права записи или не тот репозиторий | ключ в Deploy keys с **Allow write access**; `TRACKER_BACKUP_GIT_REMOTE` в формате `git@github.com:…` |
 | Обходы не идут по расписанию | `TRACKER_SCHEDULER_ENABLED=false` | `true` в `.env`; ближайший обход виден на главной |
+
+
+## Переход на 2.0.0 (переименование)
+
+С версии 2.0.0 проект называется **price-tracker**: новое имя контейнера и папки. Данные (`data/`) и `.env` переезжают вместе с папкой. Простой — около минуты.
+
+```bash
+# 1. Остановить трекер под старым именем
+cd ~/perkd-prices && docker compose down
+
+# 2. Переименовать папку и адрес репозитория
+cd ~ && mv perkd-prices price-tracker && cd price-tracker
+git remote set-url origin https://github.com/sermel-llm/price-tracker.git
+
+# 3. Новая версия трекера (контейнер price-tracker)
+git fetch --tags && git checkout v2.0.0 && docker compose up -d --build
+
+# 4. Caddy: новое имя трекера в Caddyfile
+cd ~/perkd && git pull && docker compose restart caddy
+
+# 5. Проверка
+curl -s https://prices.<домен>/health
+```
+
+Откат: `docker compose down` в `~/price-tracker`, `git checkout v1.7.1 && docker compose up -d --build` (контейнер снова `perkd-prices`), в `~/perkd` — `git checkout` предыдущего коммита и `docker compose restart caddy`.
