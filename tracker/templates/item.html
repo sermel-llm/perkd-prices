@@ -196,7 +196,7 @@
             {% endif %}
           </td>
           {% set stale = source.last_error and last and last.method != "manual" %}
-          <td class="r num nowrap">
+          <td class="r num nowrap"><div class="price-cell">
             {% if stale %}<s class="faint" title="Устарела: последняя удачная проверка {{ source.last_success_at | local }}">{{ last.effective_price | rub }}</s>
             {% elif last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
             {% elif last %}{{ last.regular_price | rub }}
@@ -236,7 +236,7 @@
                 </form>
               </div>
             {% endif %}
-          </td>
+          </div></td>
           <td class="nowrap">
             {% if manual %}<span class="badge manual" title="Цена введена вручную, действует сегодня">{{ icon("pencil") }}Вручную</span>
             {% elif source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>

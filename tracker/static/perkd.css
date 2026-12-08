@@ -341,3 +341,5 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .prev-price { display: flex; align-items: center; gap: 6px; margin-top: -8px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .prev-price strong { color: var(--fg); font-weight: 500; }
 .prev-price .btn { margin-left: auto; }
+/* Цена источника и кнопка ✎ / «Добавить вручную» — по центру строки */
+.price-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
