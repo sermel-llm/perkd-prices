@@ -62,6 +62,17 @@ def manual_point_today(source: Source) -> PricePoint | None:
     )
 
 
+def last_known_point(source: Source) -> PricePoint | None:
+    """Последняя цена источника в базе за всё время — для подсказки в окне ручного ввода.
+
+    В отличие от latest_point учитывает и старые ручные цены; сегодняшнюю ручную —
+    нет (её и так видно в поле, а «предыдущая» — та, что была до неё).
+    """
+    today = manual_point_today(source)
+    points = [p for p in source.prices if p.error is None and p.effective_price and p is not today]
+    return max(points, key=lambda p: _aware(p.checked_at), default=None)
+
+
 @dataclass
 class BestPrice:
     price: int
