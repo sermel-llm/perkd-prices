@@ -303,7 +303,7 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 @media (prefers-reduced-motion: reduce) { .btn.spinning .icon { animation-duration: 3s; } }
 /* Плашка внизу экрана: не сдвигает страницу и видна при любой прокрутке */
 .crawl-progress { position: fixed; z-index: 30; left: 50%; bottom: 16px; translate: -50% 0; width: min(520px, calc(100% - 32px));
-  display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
 .crawl-progress[hidden] { display: none; }
 .crawl-progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
@@ -346,3 +346,17 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .prev-price .btn { margin-left: auto; }
 /* Цена источника и кнопка ✎ / «Добавить вручную» — по центру строки */
 .price-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.crawl-progress-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.crawl-icon { display: grid; place-items: center; width: 20px; height: 20px; margin-top: -1px; flex: none; color: var(--muted); }
+.crawl-icon .icon { display: block; width: 18px; height: 18px; }
+.spinning-icon .icon { animation: spin 1s linear infinite; }
+.crawl-icon > span, .crawl-result { display: none; }
+.crawl-progress[data-state="running"] .when-running,
+.crawl-progress[data-state="ok"] .when-ok,
+.crawl-progress[data-state="warn"] .when-warn { display: block; }
+.crawl-progress[data-state="ok"] .when-ok { color: var(--accent); }
+.crawl-progress[data-state="warn"] .when-warn { color: var(--warn); }
+.crawl-progress:is([data-state="ok"], [data-state="warn"]) .progress { display: none; }
+.crawl-progress:is([data-state="ok"], [data-state="warn"]) .crawl-result { display: block; font-size: 13px; font-weight: 500; }
+.crawl-progress[data-state="ok"] .crawl-result { color: var(--accent); }
+.crawl-progress[data-state="warn"] .crawl-result { color: var(--warn); }

@@ -1,0 +1,92 @@
+INFO:     Started server process [226131]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8012 (Press CTRL+C to quit)
+INFO:     127.0.0.1:56570 - "GET /items/1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56570 - "GET /static/fonts/Geist-Variable.woff2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56580 - "GET /static/perkd.css?v=2.2.3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /static/chart.umd.min.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56600 - "GET /static/icons.svg HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /static/fonts/GeistMono-Variable.woff2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /static/favicon.svg?v=2.2.3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "POST /items/1/crawl HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:36,865 INFO httpx: HTTP Request: GET https://www.dns-shop.ru/product/716c689e0540d582/1000-gb-m2-nvme-nakopitel-samsung-9100-pro-mz-vap1t0bw/ "HTTP/1.1 401 Unauthorized"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:37,798 INFO httpx: HTTP Request: GET https://www.kns.ru/product/ssd-disk-samsung-9100-pro-1tb-mz-vap1t0bw/ "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:38,798 INFO httpx: HTTP Request: GET https://www.nix.ru/autocatalog/ssd_samsung/SSD-1-Tb-M2-2280-M-Samsung-9100-PRO-MZ-VAP1T0BW-RTL_891351.html "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:39,904 INFO httpx: HTTP Request: GET https://www.oldi.ru/catalog/element/02152967/ "HTTP/1.1 200 OK"
+2026-12-08 15:20:40,760 INFO httpx: HTTP Request: GET https://www.onlinetrade.ru/catalogue/ssd_diski-c294/samsung/ssd_disk_samsung_9100_pro_1000gb_m.2_2280_pcie_5.0_x4_mz_vap1t0bw-4823341.html "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:46,695 INFO httpx: HTTP Request: GET https://www.regard.ru/product/737812/nakopitel-ssd-1tb-samsung-9100-pro-mz-vap1t0bw "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:20:48,278 INFO httpx: HTTP Request: GET https://www.xcom-shop.ru/samsung_9100_pro_1199207.html "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+2026-12-08 15:21:41,465 INFO httpx: HTTP Request: GET https://www.onlinetrade.ru/catalogue/ssd_diski-c294/samsung/ssd_disk_samsung_9100_pro_1000gb_m.2_2280_pcie_5.0_x4_mz_vap1t0bw-4823341.html "HTTP/1.1 200 OK"
+2026-12-08 15:21:41,496 INFO tracker.crawl: обход (товара «SSD Samsung 9100 Pro 1TB»): проверено 7, ошибок 2
+INFO:     127.0.0.1:56592 - "GET /crawl/status HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [226131]

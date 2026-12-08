@@ -42,10 +42,11 @@ class Progress:
 
     total: int = 0
     done: int = 0
-    scope: str = ""  # «все товары», «категория …», «товар …»
+    scope: str = ""  # «всех товаров», «категории …», «товара …» — после «Обновление цен для»
     key: str = "all"  # какая кнопка запустила: all, category:<id>, item:<id>
     retrying: bool = False  # ждём повторной попытки (капча, пустая страница)
     finished_at: float | None = None  # time.monotonic() конца обхода
+    failed: int = 0  # источников с ошибкой после повторных попыток
 
 
 progress = Progress()
@@ -129,7 +130,7 @@ def crawl_all(
     sleep: Callable[[float], None] = time.sleep,
     llm: LlmExtract | None = None,
     item_ids: set[int] | None = None,
-    scope: str = "все товары",
+    scope: str = "всех товаров",
     key: str = "all",
 ) -> CrawlReport | None:
     """Обойти включённые источники неархивных товаров. None — обход уже идёт.
@@ -225,6 +226,7 @@ def crawl_all(
             log.info("событие: %s", event.describe())
         log.info("обход: проверено %d, ошибок %d", report.checked, report.failed)
     finally:
+        progress.failed = report.failed
         progress.finished_at = time.monotonic()
         if own:
             client.close()
