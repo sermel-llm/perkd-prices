@@ -331,3 +331,4 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 @supports (position-anchor: --a) { .image-popover { position-area: bottom span-right; } }
 
 .btn.pending { opacity: .6; pointer-events: none; }
+.popover .input-unit + .sub { margin-top: -8px; }
