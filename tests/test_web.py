@@ -578,5 +578,6 @@ def test_manual_price_popover_suggests_previous_price(client):
     )
     session.commit()
     page = client.get("/items/1").text
-    assert 'placeholder="25 999"' in page and "autofocus" in page
-    assert "прежняя цена 25 999 ₽" in page
+    assert "autofocus" in page
+    assert "Предыдущая цена: <strong>25 999 ₽</strong></span>" in page
+    assert "f.value = '25 999'" in page

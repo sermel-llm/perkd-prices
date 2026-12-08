@@ -55,6 +55,7 @@ from tracker.pricing import (
     all_time_low,
     best_price,
     chart_data,
+    last_known_point,
     latest_point,
     manual_point_today,
     threshold_price,
@@ -339,6 +340,7 @@ templates.env.globals.update(
     chart_data=lambda item: chart_data(item, get_settings().timezone),
     latest_point=latest_point,
     manual_point_today=manual_point_today,
+    last_known_point=last_known_point,
     threshold_price=threshold_price,
 )
 

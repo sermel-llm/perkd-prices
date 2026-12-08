@@ -5,6 +5,7 @@ from tracker.pricing import (
     best_price,
     chart_data,
     daily_minimums,
+    last_known_point,
     latest_point,
     threshold_price,
 )
@@ -125,3 +126,15 @@ def test_all_time_low_ignores_suspicious_and_out_of_stock():
     low = all_time_low(item)
     assert low.price == 400 and low.source is source
     assert all_time_low(Item(name="пусто")) is None
+
+
+def test_last_known_point_includes_old_manual_but_not_today():
+    from tracker.models import SourceMethod, utcnow
+
+    old_manual = point(2599900, 0, method=SourceMethod.MANUAL)
+    today_manual = PricePoint(
+        effective_price=2500000, checked_at=utcnow(), method=SourceMethod.MANUAL
+    )
+    s = source("dns-shop.ru", old_manual, point(None, 5, error="HTTP 401"), today_manual)
+    assert latest_point(s) is today_manual  # старая ручная цена уже не действует
+    assert last_known_point(s) is old_manual  # но как «предыдущая» подсказывается
