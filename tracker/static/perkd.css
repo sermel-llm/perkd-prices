@@ -319,13 +319,15 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .thumb.empty .icon { display: block; width: 16px; height: 16px; vertical-align: 0; }
 .thumb.lg { width: 56px; height: 56px; border-radius: 8px; }
 .thumb.lg.empty .icon { width: 22px; height: 22px; }
-.thumb.xl { width: 240px; height: 240px; border: 0; border-radius: 6px; }
+.thumb.xl { width: 180px; height: 180px; border: 0; border-radius: 6px; }
 .item-cell { display: flex; align-items: center; gap: 12px; }
 .hover-card { position: relative; display: block; }
 /* position: fixed + привязка к миниатюре: карточка не обрезается рамкой таблицы.
    Где браузер не умеет anchor positioning — увеличения нет, остаётся миниатюра */
-.hover-card-content { display: none; position: fixed; z-index: 20; margin-left: 10px;
-  position-area: right center; position-try-fallbacks: flip-inline;
+/* Слева от миниатюры — в пустом поле страницы, не закрывая название и цены строки.
+   Если слева мало места — над или под миниатюрой (поверх соседних строк, но не своей) */
+.hover-card-content { display: none; position: fixed; z-index: 20; margin: 8px;
+  position-area: left span-all; align-self: anchor-center; position-try-fallbacks: top span-right, bottom span-right;
   padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel);
   box-shadow: 0 8px 24px rgb(0 0 0 / .18); opacity: 0; visibility: hidden; transition: opacity .15s ease .2s, visibility 0s .35s; }
 .hover-card:hover .hover-card-content { opacity: 1; visibility: visible; transition-delay: .3s, 0s; }
