@@ -138,3 +138,34 @@ def test_last_known_point_includes_old_manual_but_not_today():
     s = source("dns-shop.ru", old_manual, point(None, 5, error="HTTP 401"), today_manual)
     assert latest_point(s) is today_manual  # старая ручная цена уже не действует
     assert last_known_point(s) is old_manual  # но как «предыдущая» подсказывается
+
+
+def test_daily_minimum_carries_previous_day_until_crawl():
+    """Утром до обхода — только ручная цена; минимум дня не должен её завышать."""
+    from tracker.models import SourceMethod
+
+    item = Item(name="RAM")
+    item.sources = [
+        source("xcom-shop.ru", point(3036700, 20)),  # 30.11 20:00 UTC = 23:00 МСК
+        source("onlinetrade.ru", point(3200000, 24 + 0, method=SourceMethod.MANUAL)),
+    ]
+    days = daily_minimums(item, "Europe/Moscow")
+    assert [(d["date"], d["price"], d["store"]) for d in days] == [
+        ("2026-11-30", 30367.0, "xcom-shop.ru"),
+        ("2026-12-01", 30367.0, "xcom-shop.ru"),  # вчерашняя цена xcom ещё в силе
+    ]
+
+
+def test_manual_price_is_not_carried_to_next_day():
+    from tracker.models import SourceMethod
+
+    item = Item(name="RAM")
+    item.sources = [
+        source("dns-shop.ru", point(2500000, 0, method=SourceMethod.MANUAL)),
+        source("xcom-shop.ru", point(3000000, 24)),
+    ]
+    days = daily_minimums(item, "UTC")
+    assert [(d["date"], d["price"]) for d in days] == [
+        ("2026-11-30", 25000.0),
+        ("2026-12-01", 30000.0),  # ручная цена дальше дня ввода не действует
+    ]

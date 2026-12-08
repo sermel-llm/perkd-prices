@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tracker.models import Availability, Item, PricePoint, Source, SourceMethod, ThresholdType
@@ -130,22 +130,38 @@ def threshold_price(item: Item) -> int | None:
 def daily_minimums(item: Item, timezone: str) -> list[dict]:
     """Минимальная цена товара «по рынку» за каждый день (местное время) и где она была.
 
-    Учитываются все удачные проверки всех включённых источников за день; если в какой-то
-    день товара нигде не было в наличии — берётся минимум среди всех (с пометкой).
-    Подозрительные точки не участвуют.
+    Учитываются все удачные проверки всех включённых источников за день. Если у магазина
+    в этот день проверок не было (обход ещё впереди), берётся его последняя цена за
+    предыдущий день — иначе утром одна ручная цена становилась «минимумом дня», хотя
+    другой магазин со вчерашнего вечера дешевле. Ручная цена действует только в день
+    ввода и дальше не переносится. Если в какой-то день товара нигде не было в наличии —
+    берётся минимум среди всех (с пометкой). Подозрительные точки не участвуют.
     """
     tz = ZoneInfo(timezone)
-    by_day: dict[date, list[tuple[PricePoint, Source]]] = defaultdict(list)
+    # по магазину: день → удачные точки этого дня
+    per_source: dict[Source, dict[date, list[PricePoint]]] = {}
     for source in item.sources:
         if not source.enabled:
             continue
+        days: dict[date, list[PricePoint]] = defaultdict(list)
         for point in source.prices:
             if point.error is None and point.effective_price and not point.suspicious:
-                by_day[_local_date(point.checked_at, tz)].append((point, source))
+                days[_local_date(point.checked_at, tz)].append(point)
+        per_source[source] = days
 
+    all_days = sorted({day for days in per_source.values() for day in days})
     result = []
-    for day in sorted(by_day):
-        entries = by_day[day]
+    for day in all_days:
+        entries: list[tuple[PricePoint, Source]] = []
+        for source, days in per_source.items():
+            if day in days:
+                entries.extend((p, source) for p in days[day])
+                continue
+            carried = [
+                p for p in days.get(day - timedelta(days=1), []) if p.method != SourceMethod.MANUAL
+            ]
+            if carried:
+                entries.append((max(carried, key=lambda p: _aware(p.checked_at)), source))
         in_stock = [e for e in entries if e[0].availability == Availability.IN_STOCK]
         point, source = min(in_stock or entries, key=lambda e: e[0].effective_price)
         result.append(
