@@ -5,9 +5,10 @@ import pytest
 import respx
 from sqlalchemy.orm import Session
 
+import tracker.crawl as crawl_module
 from tracker.crawl import crawl_all
 from tracker.db import Base, make_engine
-from tracker.models import Category, Item, Source
+from tracker.models import Category, CrawlRun, Item, Source
 
 KNS = "https://www.kns.ru/product/ssd/"
 NIX = "https://www.nix.ru/autocatalog/x.html"
@@ -197,3 +198,21 @@ def test_crawl_does_not_share_cookies_between_sources(session):
     crawl_all(session, sleep=lambda _: None)
 
     assert sent == [None, None]
+
+
+@respx.mock
+def test_crawl_only_selected_items(session):
+    """Кнопка «Обновить» у товара: только его источники, без записи «последнего обхода»."""
+    other = Item(name="RAM", category=session.get(Category, 1))
+    session.add(Source(item=other, url=NIX + "?ram", domain="nix.ru"))
+    session.commit()
+    respx.get(NIX + "?ram").respond(403)
+
+    report = crawl_all(session, sleep=lambda _: None, item_ids={other.id}, scope="товар «RAM»")
+
+    assert report.checked == 1
+    assert crawl_module.progress.total == crawl_module.progress.done == 1
+    assert crawl_module.progress.scope == "товар «RAM»"
+    assert session.query(CrawlRun).count() == 0
+    assert session.get(Source, 1).prices == []  # SSD не трогали
+    assert session.get(Source, 2).prices == []

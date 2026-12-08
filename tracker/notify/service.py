@@ -112,10 +112,12 @@ def notify_report(session: Session, report: CrawlReport) -> None:
             queue(session, "problem", messages.source_failing(event))
 
 
-def crawl_and_notify(session: Session) -> CrawlReport | None:
-    """Обход + уведомления. Используют и расписание, и кнопка «Обойти сейчас»."""
+def crawl_and_notify(
+    session: Session, item_ids: set[int] | None = None, scope: str = "все товары"
+) -> CrawlReport | None:
+    """Обход + уведомления. Используют расписание и кнопки «Обновить» (все, категория, товар)."""
     try:
-        report = crawl_all(session)
+        report = crawl_all(session, item_ids=item_ids, scope=scope)
     except Exception as e:
         log.exception("обход упал")
         session.rollback()
@@ -124,7 +126,7 @@ def crawl_and_notify(session: Session) -> CrawlReport | None:
         return None
     if report is None:
         return None
-    if report.checked and report.failed == report.checked:
+    if item_ids is None and report.checked and report.failed == report.checked:
         reason = "ни один источник не ответил — возможно, нет интернета на сервере"
         queue(session, "problem", messages.crawl_failed(reason, report.started_at))
     notify_report(session, report)

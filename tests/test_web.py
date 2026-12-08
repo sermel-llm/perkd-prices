@@ -218,9 +218,9 @@ def test_settings_validation(client, field, value, message):
 
 def test_crawl_button(client, monkeypatch):
     calls = []
-    monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda: calls.append(1))
+    monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda *a: calls.append(a))
     page = client.post("/crawl").text
-    assert calls == [1]
+    assert calls == [()]
     assert "Обновить сейчас" in page
 
 
@@ -507,3 +507,33 @@ def test_manual_price_can_be_deleted(client):
     client.post(f"/sources/{source_id}/manual/delete")
     session.expire_all()
     assert best_price(session.get(Item, 1)).price == 3000000
+
+
+def test_crawl_item_and_category(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr("tracker.app.run_crawl_in_background", lambda *a: calls.append(a))
+    client.post("/items/1/crawl")
+    client.post("/categories/1/crawl")
+    assert calls == [
+        ({1}, "товар «SSD Samsung 9100 Pro»"),
+        ({1}, "категория «Накопители»"),
+    ]
+    assert client.post("/categories/99/crawl").status_code == 404
+
+
+def test_crawl_status(client):
+    status = client.get("/crawl/status").json()
+    assert status["running"] is False
+    assert {"done", "total", "scope", "finished_ago"} <= status.keys()
+
+
+def test_rename_item_and_category(client):
+    client.post("/items/1/rename", data={"name": "  SSD 9100 Pro 2TB "})
+    client.post("/items/1/rename", data={"name": "   "})  # пустое — без изменений
+    assert "<h1>SSD 9100 Pro 2TB</h1>" in client.get("/items/1").text
+
+    client.post("/categories", data={"name": "Память"})
+    client.post("/categories/1/rename", data={"name": "Память"})  # занято — без изменений
+    client.post("/categories/1/rename", data={"name": "SSD"})
+    page = client.get("/").text
+    assert "<h2>SSD</h2>" in page and "<h2>Память</h2>" in page
