@@ -3,6 +3,7 @@
 :root {
   --bg: #ffffff; --panel: #ffffff; --subtle: #f4f4f5; --border: #e4e4e7;
   --fg: #09090b; --muted: #71717a; --faint: #a1a1aa;
+  --chart-line: #3032b6; --chart-grid: #d8dadf;
   --primary: #18181b; --primary-fg: #fafafa;
   --accent: #16a34a; --accent-soft: #dcfce7;   /* «перк»: хорошая цена */
   --warn: #d97706; --warn-soft: #fef3c7;
@@ -18,6 +19,7 @@
   :root:not([data-theme="light"]) {
     --bg: #09090b; --panel: #0f0f12; --subtle: #18181b; --border: #27272a;
     --fg: #fafafa; --muted: #a1a1aa; --faint: #71717a;
+    --chart-line: #7c7ef0; --chart-grid: #34343b;
     --primary: #fafafa; --primary-fg: #18181b;
     --accent: #4ade80; --accent-soft: #052e16;
     --warn: #fbbf24; --warn-soft: #3b2a06;
@@ -28,6 +30,7 @@
 :root[data-theme="dark"] {
   --bg: #09090b; --panel: #0f0f12; --subtle: #18181b; --border: #27272a;
   --fg: #fafafa; --muted: #a1a1aa; --faint: #71717a;
+  --chart-line: #7c7ef0; --chart-grid: #34343b;
   --primary: #fafafa; --primary-fg: #18181b;
   --accent: #4ade80; --accent-soft: #052e16;
   --warn: #fbbf24; --warn-soft: #3b2a06;

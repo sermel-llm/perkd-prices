@@ -68,7 +68,7 @@
       const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
       const price = chart.days.map((d) => d.price);
       const limit = chart.threshold;
-      const red = "#ef4444", green = "#22c55e", line = css("--fg");
+      const red = "#ef4444", green = "#22c55e", line = css("--chart-line");
       // Фон графика по порогу: выше — бледно-красный, ниже — бледно-зелёный (лёгкий градиент:
       // плотнее у линии порога, прозрачнее к краям). Без порога фона нет.
       const zones = {
@@ -127,7 +127,9 @@
             },
           },
           scales: {
-            x: { grid: { display: false }, border: { display: false }, ticks: { color: css("--muted"), font, padding: 8 } },
+            // Вертикальные пунктирные линии по датам подписей оси
+            x: { grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
+                 ticks: { color: css("--muted"), font, padding: 8, maxRotation: 0, autoSkipPadding: 16 } },
             // Порог всегда в кадре, чтобы были видны обе зоны
             y: { grid: { color: css("--border") }, border: { display: false }, grace: "8%",
                  suggestedMin: limit == null ? undefined : Math.min(...price, limit),
