@@ -20,9 +20,12 @@ def parse_germantools(html: str) -> PriceResult | None:
         return None
     old = block.css_first(".block__price-old")
     old_price = parse_price(old.text()) if old else None
-    stock = tree.css_first(".card__item-quantity .quantity__text")
+    # Индикатор остатка основного товара — в первой строке карточки
+    stock = tree.css_first(".card__info-row--first .quantity__text")
     text = stock.text(strip=True).lower() if stock else ""
-    if "нет" in text:
+    if "под заказ" in text:
+        availability = Availability.PREORDER
+    elif "нет" in text:
         availability = Availability.OUT_OF_STOCK
     elif text:
         availability = Availability.IN_STOCK  # «Много», «Мало»…

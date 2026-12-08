@@ -7,12 +7,14 @@ from tracker.parsers import parse
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IN, OUT = Availability.IN_STOCK, Availability.OUT_OF_STOCK
+PRE = Availability.PREORDER
 
 
 @pytest.mark.parametrize(
     ("fixture", "url", "regular", "sale", "availability"),
     [
         ("germantools_1", "https://www.germantools.ru/p/", 18494, 12021, IN),
+        ("germantools_3", "https://www.germantools.ru/p/", 5214, 3911, PRE),
         ("germantools_2", "https://www.germantools.ru/p/", 10098, None, IN),
         ("kns_1", "https://www.kns.ru/p/", 36518, 33198, IN),
         ("kns_2", "https://www.kns.ru/p/", 29564, 26634, IN),
