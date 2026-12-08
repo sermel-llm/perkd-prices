@@ -176,3 +176,24 @@ def test_stale_price_of_failing_source_is_not_best():
     item = Item(name="x", sources=[cheap, normal])
     assert current_point(cheap) is None
     assert best_price(item).source.domain == "b.ru"
+
+
+@respx.mock
+def test_crawl_does_not_share_cookies_between_sources(session):
+    """germantools с cookies прошлой страницы подменяет цену: каждый источник — с чистого листа."""
+    html = (FIXTURES / "kns_1.html").read_text(encoding="utf-8")
+    session.get(Source, 2).url = KNS + "other"
+    session.get(Source, 2).domain = "kns.ru"
+    session.commit()
+    sent = []
+
+    def page(request):
+        sent.append(request.headers.get("cookie"))
+        return httpx.Response(200, text=html, headers={"set-cookie": "SID=1; path=/"})
+
+    respx.get(KNS).mock(side_effect=page)
+    respx.get(KNS + "other").mock(side_effect=page)
+
+    crawl_all(session, sleep=lambda _: None)
+
+    assert sent == [None, None]
