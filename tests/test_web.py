@@ -559,3 +559,24 @@ def test_item_image_upload_and_delete(client):
 
     client.post("/items/1/image/delete")
     assert client.get("/items/1/image").status_code == 404
+
+
+def test_manual_price_popover_suggests_previous_price(client):
+    from tracker.models import PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())
+    source = Source(item_id=1, url="https://www.dns-shop.ru/p/", domain="dns-shop.ru", enabled=True)
+    source.last_error = "HTTP 401"
+    session.add(source)
+    session.add(
+        PricePoint(
+            source=source,
+            checked_at=datetime(2026, 12, 1),
+            regular_price=2599900,
+            effective_price=2599900,
+        )
+    )
+    session.commit()
+    page = client.get("/items/1").text
+    assert 'placeholder="25 999"' in page and "autofocus" in page
+    assert "прежняя цена 25 999 ₽" in page

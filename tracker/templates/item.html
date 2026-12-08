@@ -212,16 +212,23 @@
                         style="anchor-name: --manual-{{ source.id }}">{{ icon("plus") }}Добавить вручную</button>
               {% endif %}
               <div popover id="manual-{{ source.id }}" class="popover" style="position-anchor: --manual-{{ source.id }}">
-                <form method="post" action="/sources/{{ source.id }}/manual">
+                <form method="post" action="/sources/{{ source.id }}/manual"
+                      onsubmit="const f = this.elements.price; if (!f.value.trim() && !f.required) f.value = f.placeholder">
                   <div class="popover-head"><strong>Цена вручную</strong>
                     <div class="sub">Обход {{ source.domain }} не проходит. Цена действует до конца дня.</div></div>
-                  <span class="input-unit"><input name="price" inputmode="decimal" placeholder="Например, 25 990" required
+                  {# Поле в фокусе сразу при открытии окна. Серым — прежняя цена источника:
+                     пустое поле + «Сохранить» (или Enter) сохраняет её без ввода #}
+                  {% set prev_rub = (last.effective_price // 100) | thousands if last and last.effective_price else "" %}
+                  <span class="input-unit"><input name="price" inputmode="decimal" autofocus onfocus="this.select()"
+                    placeholder="{{ prev_rub or 'Например, 25 990' }}" {% if not prev_rub %}required{% endif %}
                     aria-label="Цена, ₽" value="{{ (manual.effective_price // 100) | thousands if manual else '' }}"><span class="unit">₽</span></span>
+                  {% if prev_rub and not manual %}<div class="sub">Пусто — сохранится прежняя цена {{ prev_rub }} ₽</div>{% endif %}
+                  {# «Сохранить» первой в разметке — её нажимает Enter; на экране она справа (order) #}
                   <div class="popover-actions">
+                    <button class="btn sm primary" style="order: 3">Сохранить</button>
                     {% if manual %}<button class="btn sm ghost danger" formaction="/sources/{{ source.id }}/manual/delete" formnovalidate>Удалить</button>{% endif %}
                     <span class="spacer"></span>
                     <button type="button" class="btn sm ghost" popovertarget="manual-{{ source.id }}" popovertargetaction="hide">Отмена</button>
-                    <button class="btn sm primary">Сохранить</button>
                   </div>
                 </form>
               </div>
