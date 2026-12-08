@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from tracker.fetch import HEADERS, FetchError, fetch
+from tracker.parsers import fetch_url, site_image
 
 MAX_UPLOAD = 5 * 1024 * 1024  # 5 МБ: больше — не картинка товара, а фото с камеры
 MAX_SIDE = 512  # px по большей стороне: хватает и для миниатюры, и для увеличения
@@ -99,8 +100,8 @@ def image_from_shop(urls: list[str], client: httpx.Client | None = None) -> byte
     reasons = []
     for page_url in urls:
         try:
-            html = fetch(page_url, client)
-            image_url = find_image_url(page_url, html)
+            html = fetch(fetch_url(page_url), client)
+            image_url = site_image(page_url, html) or find_image_url(page_url, html)
             if image_url is None:
                 reasons.append("на странице нет картинки товара")
                 continue

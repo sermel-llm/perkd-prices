@@ -1,0 +1,96 @@
+{
+ "product": {
+  "id": 3070,
+  "name": "Геймпад DualSense PS5 Purple",
+  "subtitle": null,
+  "article": "103070",
+  "overview": "{\"source\":\"family\",\"summary\":\"Беспроводной геймпад Sony DualSense для PlayStation 5. Тактильная отдача и адаптивные триггеры делают игры ощутимее, а встроенный микрофон позволяет общаться без гарнитуры. Лимитированные версии отличаются оформлением, возможности у них те же.\",\"highlights\":[{\"value\":\"PS5\",\"label\":\"Платформа\"},{\"value\":\"Purple\",\"label\":\"Цвет\"},{\"value\":\"USB-C\",\"label\":\"Зарядка\"},{\"value\":\"Bluetooth\",\"label\":\"Подключение\"}],\"blocks\":[{\"icon\":\"gamepad\",\"title\":\"Тактильная отдача\",\"text\":\"Вибрация передаёт ощущения от поверхности, оружия и ударов, а не просто дрожит.\"},{\"icon\":\"performance\",\"title\":\"Адаптивные триггеры\",\"text\":\"Сопротивление курков меняется по ситуации в игре: натяжение тетивы, тугая педаль тормоза.\"},{\"icon\":\"mic\",\"title\":\"Встроенный микрофон\",\"text\":\"Голосовой чат без гарнитуры, кнопка быстрого отключения звука.\"},{\"icon\":\"battery\",\"title\":\"Зарядка USB-C\",\"text\":\"Аккумулятор заряжается через USB-C от консоли или адаптера.\"}]}",
+  "price": 7500,
+  "oldPrice": null,
+  "image": "/assets/uploads/products/a9773d530d01048f01dd98529c55f65722740c17af63f695a5-1791558303441-a03cb0ec.webp",
+  "noRuStore": false,
+  "inStock": true,
+  "categoryId": 9,
+  "subcategoryId": 16
+ },
+ "gallery": [
+  {
+   "id": 11284,
+   "image": "/assets/uploads/products/a9773d530d01048f01dd98529c55f65722740c17af63f695a5-1791558303441-a03cb0ec.webp",
+   "sortOrder": 0
+  }
+ ],
+ "specifications": [
+  {
+   "id": 152508,
+   "section": "Основное",
+   "name": "Артикул",
+   "value": "103070",
+   "sortOrder": 0
+  },
+  {
+   "id": 152509,
+   "section": "Основное",
+   "name": "Наименование",
+   "value": "Геймпад DualSense PS5 Purple",
+   "sortOrder": 1
+  },
+  {
+   "id": 152510,
+   "section": "Основное",
+   "name": "Бренд",
+   "value": "Sony",
+   "sortOrder": 2
+  },
+  {
+   "id": 152511,
+   "section": "Основное",
+   "name": "Тип",
+   "value": "Геймпад",
+   "sortOrder": 3
+  },
+  {
+   "id": 152512,
+   "section": "Основное",
+   "name": "Серия",
+   "value": "DualSense PS5",
+   "sortOrder": 4
+  },
+  {
+   "id": 152513,
+   "section": "Основное",
+   "name": "Цвет",
+   "value": "Purple",
+   "sortOrder": 5
+  },
+  {
+   "id": 152515,
+   "section": "Совместимость",
+   "name": "Платформа",
+   "value": "PlayStation 5",
+   "sortOrder": 7
+  },
+  {
+   "id": 152516,
+   "section": "Функции",
+   "name": "Тактильная отдача",
+   "value": "Да, в поддерживаемых играх",
+   "sortOrder": 8
+  },
+  {
+   "id": 152517,
+   "section": "Функции",
+   "name": "Адаптивные триггеры",
+   "value": "Да, в поддерживаемых играх",
+   "sortOrder": 9
+  },
+  {
+   "id": 152518,
+   "section": "Звук",
+   "name": "Встроенный микрофон",
+   "value": "Да",
+   "sortOrder": 10
+  }
+ ],
+ "purchaseGroups": []
+}
