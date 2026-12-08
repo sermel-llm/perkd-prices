@@ -43,7 +43,7 @@
   </div>
   <span class="spacer"></span>
   <form method="post" action="/items/{{ item.id }}/crawl">
-    <button class="btn{% if crawl_running() %} spinning{% endif %}" data-crawl-btn {% if crawl_running() %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить</button>
+    <button class="btn{% if crawl_spins('item:' ~ item.id) %} spinning{% endif %}" data-crawl-btn="item:{{ item.id }}" {% if crawl_running() %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить</button>
   </form>
   <form method="post" action="/items/{{ item.id }}/delete"
         onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">

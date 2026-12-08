@@ -40,32 +40,49 @@
   </main>
   <footer class="foot"><span>price-tracker {{ app_version }}</span><span>·</span><span>AGPL-3.0</span></footer>
   <script>
-  // Обновление цен: крутится стрелка на кнопках, растёт полоса «N из M»; после конца — перезагрузка
+  // Обновление цен. Кнопки запускают обход без перехода по странице (прокрутка остаётся на месте);
+  // крутится стрелка только у нажатой кнопки, остальные неактивны; внизу экрана — полоса «N из M»;
+  // после обхода страница перезагружается (браузер сохраняет прокрутку)
   (() => {
     const box = document.querySelector("[data-crawl-progress]");
     const buttons = document.querySelectorAll("[data-crawl-btn]");
     const url = new URL(location.href);
-    const pending = url.searchParams.get("crawl") === "started";
+    let pending = url.searchParams.get("crawl") === "started";  // старый способ — переход по форме
     let seen = false, tries = 0;
-    const busy = (on) => buttons.forEach((b) => { b.disabled = on; b.classList.toggle("spinning", on); });
-    const reload = () => { url.searchParams.delete("crawl"); location.replace(url); };
+    const busy = (on, key) => buttons.forEach((b) => {
+      b.disabled = on;
+      b.classList.toggle("spinning", on && b.dataset.crawlBtn === key);
+    });
+    const reload = () => {
+      if (url.searchParams.has("crawl")) { url.searchParams.delete("crawl"); location.replace(url); }
+      else location.reload();
+    };
+    document.addEventListener("submit", async (e) => {
+      const button = e.target.querySelector("[data-crawl-btn]");
+      if (!button) return;
+      e.preventDefault();
+      busy(true, button.dataset.crawlBtn);
+      try { await fetch(e.target.action, { method: "POST", redirect: "manual" }); }
+      catch { busy(false); return; }
+      pending = true; tries = 0; tick();
+    });
     async function tick() {
       let st;
       try { st = await (await fetch("/crawl/status", { cache: "no-store" })).json(); }
       catch { return setTimeout(tick, 3000); }
       if (st.running) {
-        seen = true; busy(true); box.hidden = false;
+        seen = true; busy(true, st.key); box.hidden = false;
         box.querySelector(".label").textContent = "Обновление цен: " + st.scope + (st.retrying ? " · повторная попытка" : "");
         box.querySelector(".count").textContent = st.done + " из " + st.total;
         box.querySelector(".progress > span").style.width = (st.total ? (100 * st.done) / st.total : 0) + "%";
         return setTimeout(tick, 1000);
       }
-      busy(false); box.hidden = true;
       if (seen) return reload();
-      // Нажали кнопку, но обход ещё не начался — или уже кончился (один товар — секунды)
+      // Обход ещё не начался — или уже кончился (один товар — секунды)
       if (pending && st.finished_ago !== null && st.finished_ago < 15) return reload();
       if (pending && ++tries < 6) return setTimeout(tick, 500);
-      if (pending) { url.searchParams.delete("crawl"); history.replaceState(null, "", url); }
+      busy(false); box.hidden = true;
+      if (url.searchParams.has("crawl")) { url.searchParams.delete("crawl"); history.replaceState(null, "", url); }
     }
     tick();
   })();
