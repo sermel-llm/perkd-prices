@@ -9,13 +9,17 @@ def parse_germantools(html: str) -> PriceResult | None:
 
     JSON-LD не используем: при повторных визитах (cookies сессии) сайт кладёт
     туда предложение с чужой ценой. Ниже на странице — похожие товары со своими
-    itemprop="price", поэтому берём только блок .block__price--retail.
+    itemprop="price", поэтому берём только блок основного товара:
+    .block__price--single (без скидки) или --retail (со скидкой и .block__price-old).
     """
     tree = HTMLParser(html)
-    node = tree.css_first('.block__price--retail [itemprop="price"]')
+    block = tree.css_first(".block__price--single, .block__price--retail")
+    node = block and block.css_first('[itemprop="price"]')
     price = node and parse_price(node.attributes.get("content") or node.text())
     if not price:
         return None
+    old = block.css_first(".block__price-old")
+    old_price = parse_price(old.text()) if old else None
     stock = tree.css_first(".card__item-quantity .quantity__text")
     text = stock.text(strip=True).lower() if stock else ""
     if "нет" in text:
@@ -24,4 +28,6 @@ def parse_germantools(html: str) -> PriceResult | None:
         availability = Availability.IN_STOCK  # «Много», «Мало»…
     else:
         availability = Availability.UNKNOWN
+    if old_price and old_price > price:
+        return PriceResult(regular_price=old_price, sale_price=price, availability=availability)
     return PriceResult(regular_price=price, availability=availability)
