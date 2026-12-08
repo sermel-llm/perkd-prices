@@ -135,6 +135,9 @@ def crawl_all(
             wait = last_hit.get(source.domain, 0) + DOMAIN_DELAY - time.monotonic()
             if wait > 0:
                 sleep(wait)
+            # Каждый источник — как первый визит: cookies прошлых страниц сайта
+            # (germantools) подменяют цену в разметке на чужую
+            client.cookies.clear()
             ok = crawl_source(session, source, client, llm)
             last_hit[source.domain] = time.monotonic()
             report.checked += 1
@@ -153,6 +156,7 @@ def crawl_all(
             if wait > 0:
                 sleep(wait)
             # Claude уже пробовал в первой попытке — повтор только парсером
+            client.cookies.clear()
             ok = crawl_source(session, source, client, None, retry=True)
             last_hit[source.domain] = time.monotonic()
             if not ok:
