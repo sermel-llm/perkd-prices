@@ -305,8 +305,8 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 /* Картинка товара: миниатюра в списке, крупнее в карточке, hover-card при наведении */
 .thumb { display: block; width: 40px; height: 40px; flex: none; border-radius: 6px; border: 1px solid var(--border);
   background: #fff; object-fit: contain; }
-.thumb.empty { display: grid; place-items: center; background: var(--subtle); color: var(--faint); }
-.thumb.empty .icon { width: 16px; height: 16px; }
+.thumb.empty { display: grid; place-items: center; padding: 0; line-height: 0; background: var(--subtle); color: var(--faint); }
+.thumb.empty .icon { display: block; width: 16px; height: 16px; vertical-align: 0; }
 .thumb.lg { width: 56px; height: 56px; border-radius: 8px; }
 .thumb.lg.empty .icon { width: 22px; height: 22px; }
 .thumb.xl { width: 240px; height: 240px; border: 0; border-radius: 6px; }
