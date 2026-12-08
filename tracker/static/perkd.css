@@ -177,7 +177,11 @@ td.mono, td a.mono, .nowrap { white-space: nowrap; }
 form { margin: 0; }
 form.inline { display: inline; }
 input[type="checkbox"] { height: auto; width: 16px; height: 16px; accent-color: var(--primary); }
-input[type="file"] { height: auto; padding: 6px; }
+/* Поле файла как в shadcn Input: обычное поле, внутри — кнопка в стиле .btn sm */
+input[type="file"] { height: 34px; padding: 0 10px 0 4px; display: inline-flex; align-items: center; color: var(--muted); cursor: pointer; }
+input[type="file"]::file-selector-button { height: 26px; margin-right: 10px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--panel); color: var(--fg); font: 500 12px var(--sans); cursor: pointer; }
+input[type="file"]:hover::file-selector-button { background: var(--subtle); }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 400; }
 .check input { margin-top: 2px; }
 .empty { padding: 24px 16px; text-align: center; color: var(--muted); }
