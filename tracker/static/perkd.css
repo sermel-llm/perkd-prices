@@ -178,8 +178,11 @@ form { margin: 0; }
 form.inline { display: inline; }
 input[type="checkbox"] { height: auto; width: 16px; height: 16px; accent-color: var(--primary); }
 /* Поле файла как в shadcn Input: обычное поле, внутри — кнопка в стиле .btn sm */
-input[type="file"] { height: 34px; padding: 0 10px 0 4px; display: inline-flex; align-items: center; color: var(--muted); cursor: pointer; }
-input[type="file"]::file-selector-button { height: 26px; margin-right: 10px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px;
+/* Кнопка 26 px + отступы 3 px + рамка 1 px = ровно 34 px поля: по центру при любом шрифте.
+   align-self — поле не растягивается по высоте соседней кнопки в строке */
+input[type="file"] { box-sizing: border-box; height: 34px; padding: 3px 10px 3px 3px; line-height: 26px; align-self: center;
+  color: var(--muted); cursor: pointer; }
+input[type="file"]::file-selector-button { height: 26px; margin: 0 10px 0 0; vertical-align: top; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px;
   background: var(--panel); color: var(--fg); font: 500 12px var(--sans); cursor: pointer; }
 input[type="file"]:hover::file-selector-button { background: var(--subtle); }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 400; }
