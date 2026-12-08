@@ -14,3 +14,10 @@
   </form>
 </div>
 {%- endmacro %}
+
+
+{# Картинка товара: <img> или нейтральный квадрат с иконкой #}
+{% macro thumb(item, cls="") -%}
+{% if item.image %}<img class="thumb {{ cls }}" src="/items/{{ item.id }}/image?v={{ item.image.updated_at.timestamp() | int }}" alt="" loading="lazy">
+{% else %}<span class="thumb empty {{ cls }}">{{ icon("image") }}</span>{% endif %}
+{%- endmacro %}

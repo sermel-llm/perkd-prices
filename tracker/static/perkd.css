@@ -301,3 +301,31 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .progress { height: 8px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
 .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .4s ease; }
 .title-row { display: flex; align-items: center; gap: 6px; }
+
+/* Картинка товара: миниатюра в списке, крупнее в карточке, hover-card при наведении */
+.thumb { display: block; width: 40px; height: 40px; flex: none; border-radius: 6px; border: 1px solid var(--border);
+  background: #fff; object-fit: contain; }
+.thumb.empty { display: grid; place-items: center; background: var(--subtle); color: var(--faint); }
+.thumb.empty .icon { width: 16px; height: 16px; }
+.thumb.lg { width: 56px; height: 56px; border-radius: 8px; }
+.thumb.lg.empty .icon { width: 22px; height: 22px; }
+.thumb.xl { width: 240px; height: 240px; border: 0; border-radius: 6px; }
+.item-cell { display: flex; align-items: center; gap: 12px; }
+.hover-card { position: relative; display: block; }
+/* position: fixed + привязка к миниатюре: карточка не обрезается рамкой таблицы.
+   Где браузер не умеет anchor positioning — увеличения нет, остаётся миниатюра */
+.hover-card-content { display: none; position: fixed; z-index: 20; margin-left: 10px;
+  position-area: right center; position-try-fallbacks: flip-inline;
+  padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .18); opacity: 0; visibility: hidden; transition: opacity .15s ease .2s, visibility 0s .35s; }
+.hover-card:hover .hover-card-content { opacity: 1; visibility: visible; transition-delay: .3s, 0s; }
+@supports (position-anchor: --a) { .hover-card-content { display: block; } }
+@media (hover: none) { .hover-card-content { display: none !important; } }
+.thumb-btn { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; align-self: center; }
+.thumb-btn:hover .thumb { border-color: var(--faint); }
+.page-head:has(.thumb-btn) { align-items: center; }
+.image-popover { display: grid; gap: 10px; }
+.image-popover:not(:popover-open) { display: none; }
+.image-popover form { display: block; }
+.image-popover .btn { width: 100%; justify-content: flex-start; }
+@supports (position-anchor: --a) { .image-popover { position-area: bottom span-right; } }

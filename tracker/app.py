@@ -29,7 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.backup as backup_module
 import tracker.crawl as crawl_module
-from tracker import __version__, auth, llm, scheduler
+from tracker import __version__, auth, images, llm, scheduler
 from tracker.backup import BackupError, run_backup
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
@@ -40,6 +40,7 @@ from tracker.models import (
     Availability,
     Category,
     Item,
+    ItemImage,
     NotificationLog,
     PricePoint,
     Source,
@@ -119,7 +120,10 @@ def health():
 def index(request: Request, session: SessionDep, crawl: str = ""):
     categories = session.scalars(
         select(Category)
-        .options(selectinload(Category.items).selectinload(Item.sources))
+        .options(
+            selectinload(Category.items).selectinload(Item.sources),
+            selectinload(Category.items).selectinload(Item.image),
+        )
         .order_by(Category.name)
     ).all()
     context = {"categories": categories, "crawl_started": crawl == "started"}
@@ -366,10 +370,12 @@ def render_item(
     settings_error: str | None = None,
     offer_llm: bool = False,
     manual_error: tuple[int, str] | None = None,
+    image_error: str | None = None,
 ):
     """Страница товара; при ошибке — с её текстом (и введённой ссылкой для источника)."""
     context = {"item": item, "error": error, "url": url, "settings_error": settings_error}
     context["manual_error"] = manual_error
+    context["image_error"] = image_error
     return templates.TemplateResponse(
         request,
         "item.html",
@@ -381,6 +387,61 @@ def render_item(
 @app.get("/items/{item_id}", response_class=HTMLResponse)
 def item_page(request: Request, session: SessionDep, item_id: int):
     return render_item(request, get_item(session, item_id))
+
+
+def save_image(session: Session, item: Item, data: bytes) -> None:
+    if item.image is None:
+        item.image = ItemImage(data=data)
+    else:
+        item.image.data = data
+        item.image.updated_at = utcnow()
+    session.commit()
+
+
+@app.get("/items/{item_id}/image")
+def item_image(request: Request, session: SessionDep, item_id: int):
+    """Картинка товара. Адрес в шаблонах с ?v=<время>, поэтому кэшируется надолго."""
+    image = session.get(ItemImage, item_id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="Картинки нет")
+    etag = f'"{int(image.updated_at.timestamp())}"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=31536000, immutable"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(image.data, media_type=image.content_type, headers=headers)
+
+
+@app.post("/items/{item_id}/image", response_class=HTMLResponse)
+async def upload_image(request: Request, session: SessionDep, item_id: int, file: UploadFile):
+    """Картинка с компьютера или телефона: уменьшается до WebP 512 px."""
+    item = get_item(session, item_id)
+    try:
+        data = images.to_webp(await file.read(images.MAX_UPLOAD + 1))
+    except images.ImageError as e:
+        return render_item(request, item, image_error=str(e))
+    save_image(session, item, data)
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/image/fetch", response_class=HTMLResponse)
+def fetch_image(request: Request, session: SessionDep, item_id: int):
+    """Картинка со страницы магазина: сначала источники без ошибок."""
+    item = get_item(session, item_id)
+    sources = sorted(item.sources, key=lambda s: (not s.enabled, bool(s.last_error), s.id))
+    try:
+        data = images.image_from_shop([s.url for s in sources])
+    except images.ImageError as e:
+        return render_item(request, item, image_error=f"не удалось взять из магазина: {e}")
+    save_image(session, item, data)
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/image/delete")
+def delete_image(session: SessionDep, item_id: int):
+    item = get_item(session, item_id)
+    item.image = None
+    session.commit()
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
 @app.post("/items/{item_id}/delete")
