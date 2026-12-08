@@ -303,11 +303,14 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 @media (prefers-reduced-motion: reduce) { .btn.spinning .icon { animation-duration: 3s; } }
 /* Плашка внизу экрана: не сдвигает страницу и видна при любой прокрутке */
 .crawl-progress { position: fixed; z-index: 30; left: 50%; bottom: 16px; translate: -50% 0; width: min(520px, calc(100% - 32px));
-  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
 .crawl-progress[hidden] { display: none; }
 .crawl-progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
-.crawl-progress-text .count { font-family: var(--mono); font-size: 12px; }
+/* Счётчик «6/15» — лейбл в одну строку; длинная надпись переносится, счётчик нет */
+.crawl-progress-text { align-items: flex-start; }
+.crawl-progress-text .count { flex: none; white-space: nowrap; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px;
+  font: 600 12px/18px var(--mono); color: var(--fg); }
 .progress { height: 8px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
 .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .4s ease; }
 .title-row { display: flex; align-items: center; gap: 6px; }
@@ -349,8 +352,9 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 /* Цена источника и кнопка ✎ / «Добавить вручную» — по центру строки */
 .price-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .crawl-progress-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
-.crawl-icon { display: grid; place-items: center; width: 20px; height: 20px; margin-top: -1px; flex: none; color: var(--muted); }
-.crawl-icon .icon { display: block; width: 18px; height: 18px; }
+/* Иконка крупнее, по центру блока «надпись + полоса» */
+.crawl-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; color: var(--muted); }
+.crawl-icon .icon { display: block; width: 36px; height: 36px; stroke-width: 1.75; }
 .spinning-icon .icon { animation: spin 1s linear infinite; }
 .crawl-icon > span, .crawl-result { display: none; }
 .crawl-progress[data-state="running"] .when-running,
