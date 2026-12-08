@@ -3,8 +3,19 @@
 import enum
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
 from tracker.db import Base
@@ -90,6 +101,23 @@ class Item(Base):
     sources: Mapped[list["Source"]] = relationship(
         back_populates="item", cascade="all, delete-orphan"
     )
+    image: Mapped["ItemImage | None"] = relationship(
+        back_populates="item", cascade="all, delete-orphan"
+    )
+
+
+class ItemImage(Base):
+    """Картинка товара: WebP до 512 px. В базе, а не файлом, — попадает в бэкап."""
+
+    __tablename__ = "item_image"
+
+    item_id: Mapped[int] = mapped_column(ForeignKey("item.id"), primary_key=True)
+    # Сами байты читаются только при отдаче картинки, а не при каждом списке товаров
+    data: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+    content_type: Mapped[str] = mapped_column(String(50), default="image/webp")
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+
+    item: Mapped[Item] = relationship(back_populates="image")
 
 
 class Source(Base):

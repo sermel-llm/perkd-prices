@@ -537,3 +537,25 @@ def test_rename_item_and_category(client):
     client.post("/categories/1/rename", data={"name": "SSD"})
     page = client.get("/").text
     assert "<h2>SSD</h2>" in page and "<h2>Память</h2>" in page
+
+
+def test_item_image_upload_and_delete(client):
+    from test_images import png
+
+    assert client.get("/items/1/image").status_code == 404
+    client.post("/items/1/image", files={"file": ("a.png", png(), "image/png")})
+    response = client.get("/items/1/image")
+    assert response.status_code == 200 and response.headers["content-type"] == "image/webp"
+    assert (
+        client.get(
+            "/items/1/image", headers={"If-None-Match": response.headers["etag"]}
+        ).status_code
+        == 304
+    )
+    assert "/items/1/image?v=" in client.get("/").text  # миниатюра в списке
+
+    page = client.post("/items/1/image", files={"file": ("a.png", b"oops", "image/png")}).text
+    assert "это не картинка" in page
+
+    client.post("/items/1/image/delete")
+    assert client.get("/items/1/image").status_code == 404

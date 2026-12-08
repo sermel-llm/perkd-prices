@@ -58,6 +58,8 @@ markupsafe==3.0.4
     #   mako
 opentelemetry-api==1.45.2
     # via fastapi
+pillow==13.0.0
+    # via perkd-prices (pyproject.toml)
 pycparser==3.12
     # via cffi
 pydantic==2.14.4
