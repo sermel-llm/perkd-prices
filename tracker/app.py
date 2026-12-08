@@ -312,7 +312,7 @@ templates.env.globals.update(
 AVAILABILITY_LABELS = {
     Availability.IN_STOCK: "в наличии",
     Availability.OUT_OF_STOCK: "нет в наличии",
-    Availability.PREORDER: "предзаказ",
+    Availability.PREORDER: "под заказ",
     Availability.UNKNOWN: "наличие неизвестно",
 }
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
