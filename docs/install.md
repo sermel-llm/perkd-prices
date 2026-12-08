@@ -75,7 +75,7 @@ Caddy получит сертификат, как только откроетс�
 ## 4. Трекер
 
 ```bash
-cd ~ && git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
+cd ~ && git clone https://github.com/sermel-llm/price-tracker.git && cd price-tracker
 git checkout v1.2.2            # последняя версия — в CHANGELOG.md
 cp .env.example .env
 docker compose build

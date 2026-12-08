@@ -1,6 +1,6 @@
-# perkd-prices
+# price-tracker
 
-Трекер цен (модуль `prices`) на товары в интернет-магазинах: сам обходит магазины по расписанию, хранит историю, показывает динамику и пишет в Telegram, когда цена достигла нового минимума или опустилась ниже вашего порога.
+**price-tracker** — трекер цен на товары в интернет-магазинах: сам обходит магазины по расписанию, хранит историю, показывает динамику и пишет в Telegram, когда цена достигла нового минимума или опустилась ниже вашего порога.
 
 Первый модуль [perkd](https://github.com/sermel-llm/perkd) — открытой персональной информационной системы по модели **«один пользователь = один VPS»**: данные хранятся только на вашем сервере.
 
@@ -31,7 +31,7 @@
 Нужны VPS с Docker, поддомен с A-записью на сервер и запущенная инфраструктура [perkd](https://github.com/sermel-llm/perkd) (Caddy с HTTPS).
 
 ```bash
-git clone https://github.com/sermel-llm/perkd-prices.git && cd perkd-prices
+git clone https://github.com/sermel-llm/price-tracker.git && cd price-tracker
 git checkout v1.2.2
 cp .env.example .env
 docker compose build

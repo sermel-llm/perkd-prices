@@ -281,7 +281,7 @@ def test_telegram_test_button_without_token(client, monkeypatch):
 def test_version_in_footer(client):
     from tracker import __version__
 
-    assert f"perkd-prices {__version__}" in client.get("/").text
+    assert f"price-tracker {__version__}" in client.get("/").text
 
 
 def test_add_source_offers_claude_when_parser_fails(client, monkeypatch):

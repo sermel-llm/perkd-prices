@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    container_name: perkd-prices
+    container_name: price-tracker
     env_file: .env
     environment:
       # Overrides a relative path from .env: the database must live on the volume.

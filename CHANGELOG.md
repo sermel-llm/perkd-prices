@@ -2,6 +2,14 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 
+## [2.0.0]
+
+### Изменено
+- Проект переименован в **price-tracker** — официальное имя инструмента (в perkd будут и другие трекеры: health-tracker, education-tracker…). Репозиторий `sermel-llm/price-tracker` (старый адрес `perkd-prices` переадресуется), контейнер `price-tracker`, папка на сервере `~/price-tracker`, подписи в интерфейсе. Пакет `tracker`, префикс настроек `TRACKER_`, домен `prices.<домен>` и данные не меняются.
+
+### Обновление с 1.x
+Имя контейнера изменилось, поэтому Caddy из репозитория `perkd` нужно обновить вместе с трекером. Пошагово — в [docs/operations.md](docs/operations.md#переход-на-200-переименование).
+
 ## [1.7.1]
 
 ### Добавлено
