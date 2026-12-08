@@ -12,7 +12,8 @@ IN, OUT = Availability.IN_STOCK, Availability.OUT_OF_STOCK
 @pytest.mark.parametrize(
     ("fixture", "url", "regular", "sale", "availability"),
     [
-        ("germantools_1", "https://www.germantools.ru/p/", 12021, None, IN),
+        ("germantools_1", "https://www.germantools.ru/p/", 18494, 12021, IN),
+        ("germantools_2", "https://www.germantools.ru/p/", 10098, None, IN),
         ("kns_1", "https://www.kns.ru/p/", 36518, 33198, IN),
         ("kns_2", "https://www.kns.ru/p/", 29564, 26634, IN),
         ("nix_1", "https://www.nix.ru/p", 33545, None, IN),
