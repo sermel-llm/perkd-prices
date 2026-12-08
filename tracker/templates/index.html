@@ -1,19 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import rename with context %}
 {% block content %}
 <div class="page-head grid4">
   <div>
     <div class="crumbs">prices</div>
     <h1>Товары</h1>
     <div class="desc">
-      {% if crawl_running %}Обход идёт… обновите страницу через минуту.
-      {% elif report and report.finished_at %}Лучшие цены по рынку, последний обход {{ report.finished_at | local }}
+      {% if report and report.finished_at %}Лучшие цены по рынку, последний обход {{ report.finished_at | local }}
       {% else %}Лучшие цены по рынку{% endif %}
     </div>
   </div>
   <div class="actions">
     <a class="btn" href="/export.toml">{{ icon("download") }}Экспорт</a>
     <form method="post" action="/crawl">
-      <button class="btn primary" {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить сейчас</button>
+      <button class="btn primary{% if crawl_running %} spinning{% endif %}" data-crawl-btn {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить сейчас</button>
     </form>
   </div>
 </div>
@@ -50,10 +50,17 @@
   <div>
     {% for category in categories %}
       {% set items = category.items | rejectattr("archived") | list %}
-      <section class="card panel">
+      <section class="card panel" id="category-{{ category.id }}">
         <div class="panel-head">
           <h2>{{ category.name }}</h2><span class="count">{{ items | length }}</span>
+          {{ rename("rename-category-" ~ category.id, "/categories/" ~ category.id ~ "/rename", "Название категории", category.name, 100) }}
           <span class="spacer"></span>
+          {% if items %}
+            <form method="post" action="/categories/{{ category.id }}/crawl">
+              <button class="btn ghost sm{% if crawl_running %} spinning{% endif %}" data-crawl-btn {% if crawl_running %}disabled{% endif %}
+                      title="Обновить цены категории">{{ icon("refresh-cw") }}Обновить</button>
+            </form>
+          {% endif %}
           {% if not category.items %}
             <form method="post" action="/categories/{{ category.id }}/delete"
                   onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">

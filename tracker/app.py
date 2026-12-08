@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -194,6 +195,34 @@ def create_category(session: SessionDep, name: Annotated[str, Form(min_length=1)
     return RedirectResponse("/", status_code=303)
 
 
+@app.post("/categories/{category_id}/rename")
+def rename_category(
+    session: SessionDep, category_id: int, name: Annotated[str, Form(max_length=100)] = ""
+):
+    """Новое название категории. Пустое или занятое другой категорией — без изменений."""
+    category = session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    name = name.strip()
+    taken = session.scalar(
+        select(Category).where(Category.name == name, Category.id != category_id)
+    )
+    if name and not taken:
+        category.name = name
+        session.commit()
+    return RedirectResponse(f"/#category-{category_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/rename")
+def rename_item(session: SessionDep, item_id: int, name: Annotated[str, Form(max_length=200)] = ""):
+    """Новое название товара; пустое — без изменений."""
+    item = get_item(session, item_id)
+    if name.strip():
+        item.name = name.strip()
+        session.commit()
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
 @app.post("/items")
 def create_item(
     session: SessionDep,
@@ -317,6 +346,7 @@ AVAILABILITY_LABELS = {
 }
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
 templates.env.globals["app_version"] = __version__
+templates.env.globals["crawl_running"] = is_crawl_running
 templates.env.globals["auth_warning"] = auth.misconfigured
 templates.env.globals["login_required"] = auth.login_required
 
@@ -634,9 +664,9 @@ def save_llm_settings(session: SessionDep, llm_daily_limit: Annotated[int, Form(
     return RedirectResponse("/settings?saved=true#claude", status_code=303)
 
 
-def run_crawl_in_background() -> None:
+def run_crawl_in_background(item_ids: set[int] | None = None, scope: str = "все товары") -> None:
     with SessionLocal() as session:
-        notify_service.crawl_and_notify(session)
+        notify_service.crawl_and_notify(session, item_ids, scope)
 
 
 @app.post("/crawl")
@@ -645,6 +675,43 @@ def crawl_now(background: BackgroundTasks):
     if not is_crawl_running():
         background.add_task(run_crawl_in_background)
     return RedirectResponse("/?crawl=started", status_code=303)
+
+
+@app.post("/categories/{category_id}/crawl")
+def crawl_category(session: SessionDep, background: BackgroundTasks, category_id: int):
+    """Обновить цены только товаров категории."""
+    category = session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    if not is_crawl_running():
+        ids = {i.id for i in category.items if not i.archived}
+        background.add_task(run_crawl_in_background, ids, f"категория «{category.name}»")
+    return RedirectResponse(f"/?crawl=started#category-{category_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/crawl")
+def crawl_item(session: SessionDep, background: BackgroundTasks, item_id: int):
+    """Обновить цены одного товара — например, проверить проблемный источник."""
+    item = get_item(session, item_id)
+    if not is_crawl_running():
+        background.add_task(run_crawl_in_background, {item.id}, f"товар «{item.name}»")
+    return RedirectResponse(f"/items/{item_id}?crawl=started", status_code=303)
+
+
+@app.get("/crawl/status")
+def crawl_status():
+    """Ход обхода для полосы прогресса (опрашивается страницей раз в секунду)."""
+    p = crawl_module.progress
+    return {
+        "running": is_crawl_running(),
+        "done": p.done,
+        "total": p.total,
+        "scope": p.scope,
+        "retrying": p.retrying,
+        # Сколько секунд назад закончился последний обход: страница после нажатия кнопки
+        # может не застать короткий обход (один товар) и по этому полю понимает, что он прошёл
+        "finished_ago": None if p.finished_at is None else time.monotonic() - p.finished_at,
+    }
 
 
 @app.get("/export.toml")

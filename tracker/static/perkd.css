@@ -286,3 +286,15 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .popover-actions { display: flex; align-items: center; gap: 8px; }
 .popover .input-unit input { width: 100%; }
 .badge.manual { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+
+/* Обновление цен: вращение стрелки (как Spinner shadcn) и полоса Progress */
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn.spinning .icon { animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .btn.spinning .icon { animation-duration: 3s; } }
+.crawl-progress { display: grid; gap: 8px; margin-bottom: 20px; }
+.crawl-progress[hidden] { display: none; }
+.crawl-progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.crawl-progress-text .count { font-family: var(--mono); font-size: 12px; }
+.progress { height: 8px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
+.progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .4s ease; }
+.title-row { display: flex; align-items: center; gap: 6px; }

@@ -1,0 +1,16 @@
+{# Карандаш рядом с названием: окно (нативный popover) с полем и «Отмена»/«Сохранить» #}
+{% macro rename(id, action, title, value, maxlength) -%}
+<button type="button" class="btn ghost sm icon-only" popovertarget="{{ id }}" style="anchor-name: --{{ id }}"
+        title="{{ title }}" aria-label="{{ title }}">{{ icon("pencil") }}</button>
+<div popover id="{{ id }}" class="popover" style="position-anchor: --{{ id }}">
+  <form method="post" action="{{ action }}">
+    <div class="popover-head"><strong>{{ title }}</strong></div>
+    <input name="name" value="{{ value }}" maxlength="{{ maxlength }}" required aria-label="Название">
+    <div class="popover-actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" popovertarget="{{ id }}" popovertargetaction="hide">Отмена</button>
+      <button class="btn sm primary">Сохранить</button>
+    </div>
+  </form>
+</div>
+{%- endmacro %}

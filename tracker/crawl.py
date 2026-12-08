@@ -36,6 +36,20 @@ class CrawlReport:
     events: list[Event] = field(default_factory=list)
 
 
+@dataclass
+class Progress:
+    """Ход текущего обхода для полосы прогресса: done из total источников."""
+
+    total: int = 0
+    done: int = 0
+    scope: str = ""  # «все товары», «категория …», «товар …»
+    retrying: bool = False  # ждём повторной попытки (капча, пустая страница)
+    finished_at: float | None = None  # time.monotonic() конца обхода
+
+
+progress = Progress()
+
+
 # Итог последнего обхода в памяти; для страниц — latest_run() из базы
 last_report: CrawlReport | None = None
 
@@ -113,10 +127,18 @@ def crawl_all(
     client: httpx.Client | None = None,
     sleep: Callable[[float], None] = time.sleep,
     llm: LlmExtract | None = None,
+    item_ids: set[int] | None = None,
+    scope: str = "все товары",
 ) -> CrawlReport | None:
-    """Обойти все включённые источники неархивных товаров. None — обход уже идёт."""
+    """Обойти включённые источники неархивных товаров. None — обход уже идёт.
+
+    item_ids — только эти товары (кнопки «Обновить» у товара и категории): итог такого
+    обхода не сохраняется как «последний обход», он не заменяет плановый.
+    """
     if not _lock.acquire(blocking=False):
         return None
+    global progress
+    progress = Progress(scope=scope)
     own = client is None
     client = client or httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
     report = CrawlReport()
@@ -129,9 +151,13 @@ def crawl_all(
         sources = session.scalars(
             select(Source).where(Source.enabled.is_(True)).order_by(Source.domain, Source.id)
         ).all()
+        sources = [
+            s
+            for s in sources
+            if not s.item.archived and (item_ids is None or s.item_id in item_ids)
+        ]
+        progress.total = len(sources)
         for source in sources:
-            if source.item.archived:
-                continue
             wait = last_hit.get(source.domain, 0) + DOMAIN_DELAY - time.monotonic()
             if wait > 0:
                 sleep(wait)
@@ -141,6 +167,7 @@ def crawl_all(
             ok = crawl_source(session, source, client, llm)
             last_hit[source.domain] = time.monotonic()
             report.checked += 1
+            progress.done += 1
             if not ok:
                 if is_transient(source.last_error):
                     retry.append(source)
@@ -151,6 +178,7 @@ def crawl_all(
 
         # Капча или пустая страница часто бывают разовыми: одна повторная попытка
         # не раньше чем через минуту после первой (обычная пауза, не обход защиты)
+        progress.retrying = bool(retry)
         for source in retry:
             wait = last_hit.get(source.domain, 0) + RETRY_DELAY - time.monotonic()
             if wait > 0:
@@ -166,7 +194,7 @@ def crawl_all(
                 log.info("%s: цена получена со второй попытки", source.domain)
             session.commit()
 
-        items = {source.item for source in sources if not source.item.archived}
+        items = {source.item for source in sources}
         for item in sorted(items, key=lambda i: i.id):
             try:
                 report.events.extend(item_events(item, report.started_at))
@@ -176,6 +204,10 @@ def crawl_all(
         report.finished_at = utcnow()
         global last_report
         last_report = report
+        if item_ids is not None:
+            session.commit()
+            log.info("обход (%s): проверено %d, ошибок %d", scope, report.checked, report.failed)
+            return report
         session.add(
             CrawlRun(
                 started_at=report.started_at,
@@ -191,6 +223,7 @@ def crawl_all(
             log.info("событие: %s", event.describe())
         log.info("обход: проверено %d, ошибок %d", report.checked, report.failed)
     finally:
+        progress.finished_at = time.monotonic()
         if own:
             client.close()
         _lock.release()
