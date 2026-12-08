@@ -169,3 +169,17 @@ def test_manual_price_is_not_carried_to_next_day():
         ("2026-11-30", 25000.0),
         ("2026-12-01", 30000.0),  # ручная цена дальше дня ввода не действует
     ]
+
+
+def test_carried_price_survives_days_without_crawl_but_not_errors():
+    from tracker.models import SourceMethod
+
+    item = Item(name="RAM")
+    xcom = source("xcom-shop.ru", point(3000000, 0))  # 30.11, потом обходов нет
+    oldi = source("oldi.ru", point(2900000, 0), point(None, 30, error="капча"))
+    manual = point(3500000, 24 * 5, method=SourceMethod.MANUAL)  # 05.12
+    item.sources = [xcom, oldi, source("dns-shop.ru", manual)]
+    days = {d["date"]: (d["price"], d["store"]) for d in daily_minimums(item, "UTC")}
+    assert days["2026-11-30"] == (29000.0, "oldi.ru")
+    # 05.12: xcom без новых проверок — его цена в силе; oldi после капчи — нет
+    assert days["2026-12-05"] == (30000.0, "xcom-shop.ru")

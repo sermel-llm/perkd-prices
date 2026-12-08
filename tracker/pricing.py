@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from tracker.models import Availability, Item, PricePoint, Source, SourceMethod, ThresholdType
@@ -131,15 +131,16 @@ def daily_minimums(item: Item, timezone: str) -> list[dict]:
     """Минимальная цена товара «по рынку» за каждый день (местное время) и где она была.
 
     Учитываются все удачные проверки всех включённых источников за день. Если у магазина
-    в этот день проверок не было (обход ещё впереди), берётся его последняя цена за
-    предыдущий день — иначе утром одна ручная цена становилась «минимумом дня», хотя
-    другой магазин со вчерашнего вечера дешевле. Ручная цена действует только в день
-    ввода и дальше не переносится. Если в какой-то день товара нигде не было в наличии —
-    берётся минимум среди всех (с пометкой). Подозрительные точки не участвуют.
+    в этот день удачных проверок не было (обход ещё впереди или не запускался), берётся
+    его последняя цена — пока после неё не было ошибки обхода (как у текущей цены).
+    Иначе утром одна ручная цена становилась «минимумом дня», хотя другой магазин со
+    вчерашнего вечера дешевле. Ручная цена действует только в день ввода и не
+    переносится. Если в какой-то день товара нигде не было в наличии — берётся минимум
+    среди всех (с пометкой). Подозрительные точки не участвуют.
     """
     tz = ZoneInfo(timezone)
-    # по магазину: день → удачные точки этого дня
-    per_source: dict[Source, dict[date, list[PricePoint]]] = {}
+    # по магазину: день → удачные точки этого дня; и все точки по времени (для переноса)
+    per_source: dict[Source, tuple[dict[date, list[PricePoint]], list[PricePoint]]] = {}
     for source in item.sources:
         if not source.enabled:
             continue
@@ -147,21 +148,33 @@ def daily_minimums(item: Item, timezone: str) -> list[dict]:
         for point in source.prices:
             if point.error is None and point.effective_price and not point.suspicious:
                 days[_local_date(point.checked_at, tz)].append(point)
-        per_source[source] = days
+        per_source[source] = (days, sorted(source.prices, key=lambda p: _aware(p.checked_at)))
 
-    all_days = sorted({day for days in per_source.values() for day in days})
+    def carried(points: list[PricePoint], day: date) -> PricePoint | None:
+        """Последняя цена магазина к концу дня day, если после неё не было ошибки."""
+        last = None
+        for point in points:
+            if _local_date(point.checked_at, tz) > day:
+                break
+            if point.error is not None:
+                last = None  # обход сломался — старая цена больше не текущая
+            elif (
+                point.effective_price
+                and not point.suspicious
+                and point.method != SourceMethod.MANUAL
+            ):
+                last = point
+        return last
+
+    all_days = sorted({day for days, _ in per_source.values() for day in days})
     result = []
     for day in all_days:
         entries: list[tuple[PricePoint, Source]] = []
-        for source, days in per_source.items():
+        for source, (days, points) in per_source.items():
             if day in days:
                 entries.extend((p, source) for p in days[day])
-                continue
-            carried = [
-                p for p in days.get(day - timedelta(days=1), []) if p.method != SourceMethod.MANUAL
-            ]
-            if carried:
-                entries.append((max(carried, key=lambda p: _aware(p.checked_at)), source))
+            elif (point := carried(points, day)) is not None:
+                entries.append((point, source))
         in_stock = [e for e in entries if e[0].availability == Availability.IN_STOCK]
         point, source = min(in_stock or entries, key=lambda e: e[0].effective_price)
         result.append(
