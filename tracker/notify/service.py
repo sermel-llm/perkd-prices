@@ -113,11 +113,14 @@ def notify_report(session: Session, report: CrawlReport) -> None:
 
 
 def crawl_and_notify(
-    session: Session, item_ids: set[int] | None = None, scope: str = "все товары"
+    session: Session,
+    item_ids: set[int] | None = None,
+    scope: str = "все товары",
+    key: str = "all",
 ) -> CrawlReport | None:
     """Обход + уведомления. Используют расписание и кнопки «Обновить» (все, категория, товар)."""
     try:
-        report = crawl_all(session, item_ids=item_ids, scope=scope)
+        report = crawl_all(session, item_ids=item_ids, scope=scope, key=key)
     except Exception as e:
         log.exception("обход упал")
         session.rollback()

@@ -13,7 +13,7 @@
   <div class="actions">
     <a class="btn" href="/export.toml">{{ icon("download") }}Экспорт</a>
     <form method="post" action="/crawl">
-      <button class="btn primary{% if crawl_running %} spinning{% endif %}" data-crawl-btn {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить сейчас</button>
+      <button class="btn primary{% if crawl_spins('all') %} spinning{% endif %}" data-crawl-btn="all" {% if crawl_running %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить сейчас</button>
     </form>
   </div>
 </div>
@@ -57,7 +57,7 @@
           <span class="spacer"></span>
           {% if items %}
             <form method="post" action="/categories/{{ category.id }}/crawl">
-              <button class="btn ghost sm{% if crawl_running %} spinning{% endif %}" data-crawl-btn {% if crawl_running %}disabled{% endif %}
+              <button class="btn ghost sm{% if crawl_spins('category:' ~ category.id) %} spinning{% endif %}" data-crawl-btn="category:{{ category.id }}" {% if crawl_running %}disabled{% endif %}
                       title="Обновить цены категории">{{ icon("refresh-cw") }}Обновить</button>
             </form>
           {% endif %}

@@ -515,8 +515,8 @@ def test_crawl_item_and_category(client, monkeypatch):
     client.post("/items/1/crawl")
     client.post("/categories/1/crawl")
     assert calls == [
-        ({1}, "товар «SSD Samsung 9100 Pro»"),
-        ({1}, "категория «Накопители»"),
+        ({1}, "товар «SSD Samsung 9100 Pro»", "item:1"),
+        ({1}, "категория «Накопители»", "category:1"),
     ]
     assert client.post("/categories/99/crawl").status_code == 404
 
@@ -524,7 +524,7 @@ def test_crawl_item_and_category(client, monkeypatch):
 def test_crawl_status(client):
     status = client.get("/crawl/status").json()
     assert status["running"] is False
-    assert {"done", "total", "scope", "finished_ago"} <= status.keys()
+    assert {"done", "total", "scope", "key", "finished_ago"} <= status.keys()
 
 
 def test_rename_item_and_category(client):
@@ -581,3 +581,13 @@ def test_manual_price_popover_suggests_previous_price(client):
     assert "autofocus" in page
     assert "Предыдущая цена: <strong>25 999 ₽</strong></span>" in page
     assert "f.value = '25 999'" in page
+
+
+def test_only_running_scope_button_spins(client, monkeypatch):
+    import tracker.crawl as crawl_module
+
+    monkeypatch.setattr("tracker.app.is_crawl_running", lambda: True)
+    monkeypatch.setattr(crawl_module, "progress", crawl_module.Progress(key="category:1"))
+    page = client.get("/").text
+    assert 'class="btn ghost sm spinning" data-crawl-btn="category:1"' in page
+    assert 'class="btn primary" data-crawl-btn="all" disabled' in page

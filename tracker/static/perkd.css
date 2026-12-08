@@ -301,7 +301,10 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 @keyframes spin { to { transform: rotate(360deg); } }
 .btn.spinning .icon { animation: spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .btn.spinning .icon { animation-duration: 3s; } }
-.crawl-progress { display: grid; gap: 8px; margin-bottom: 20px; }
+/* Плашка внизу экрана: не сдвигает страницу и видна при любой прокрутке */
+.crawl-progress { position: fixed; z-index: 30; left: 50%; bottom: 16px; translate: -50% 0; width: min(520px, calc(100% - 32px));
+  display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
 .crawl-progress[hidden] { display: none; }
 .crawl-progress-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
 .crawl-progress-text .count { font-family: var(--mono); font-size: 12px; }

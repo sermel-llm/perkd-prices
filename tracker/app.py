@@ -353,6 +353,10 @@ AVAILABILITY_LABELS = {
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
 templates.env.globals["app_version"] = __version__
 templates.env.globals["crawl_running"] = is_crawl_running
+# Крутится только кнопка, запустившая обход; остальные просто неактивны
+templates.env.globals["crawl_spins"] = lambda key: (
+    is_crawl_running() and crawl_module.progress.key == key
+)
 templates.env.globals["auth_warning"] = auth.misconfigured
 templates.env.globals["login_required"] = auth.login_required
 
@@ -727,9 +731,11 @@ def save_llm_settings(session: SessionDep, llm_daily_limit: Annotated[int, Form(
     return RedirectResponse("/settings?saved=true#claude", status_code=303)
 
 
-def run_crawl_in_background(item_ids: set[int] | None = None, scope: str = "все товары") -> None:
+def run_crawl_in_background(
+    item_ids: set[int] | None = None, scope: str = "все товары", key: str = "all"
+) -> None:
     with SessionLocal() as session:
-        notify_service.crawl_and_notify(session, item_ids, scope)
+        notify_service.crawl_and_notify(session, item_ids, scope, key)
 
 
 @app.post("/crawl")
@@ -748,7 +754,8 @@ def crawl_category(session: SessionDep, background: BackgroundTasks, category_id
         raise HTTPException(status_code=404, detail="Категория не найдена")
     if not is_crawl_running():
         ids = {i.id for i in category.items if not i.archived}
-        background.add_task(run_crawl_in_background, ids, f"категория «{category.name}»")
+        scope = f"категория «{category.name}»"
+        background.add_task(run_crawl_in_background, ids, scope, f"category:{category_id}")
     return RedirectResponse(f"/?crawl=started#category-{category_id}", status_code=303)
 
 
@@ -757,7 +764,8 @@ def crawl_item(session: SessionDep, background: BackgroundTasks, item_id: int):
     """Обновить цены одного товара — например, проверить проблемный источник."""
     item = get_item(session, item_id)
     if not is_crawl_running():
-        background.add_task(run_crawl_in_background, {item.id}, f"товар «{item.name}»")
+        scope = f"товар «{item.name}»"
+        background.add_task(run_crawl_in_background, {item.id}, scope, f"item:{item.id}")
     return RedirectResponse(f"/items/{item_id}?crawl=started", status_code=303)
 
 
@@ -770,6 +778,7 @@ def crawl_status():
         "done": p.done,
         "total": p.total,
         "scope": p.scope,
+        "key": p.key,
         "retrying": p.retrying,
         # Сколько секунд назад закончился последний обход: страница после нажатия кнопки
         # может не застать короткий обход (один товар) и по этому полю понимает, что он прошёл

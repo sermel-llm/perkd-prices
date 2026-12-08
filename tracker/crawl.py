@@ -43,6 +43,7 @@ class Progress:
     total: int = 0
     done: int = 0
     scope: str = ""  # «все товары», «категория …», «товар …»
+    key: str = "all"  # какая кнопка запустила: all, category:<id>, item:<id>
     retrying: bool = False  # ждём повторной попытки (капча, пустая страница)
     finished_at: float | None = None  # time.monotonic() конца обхода
 
@@ -129,6 +130,7 @@ def crawl_all(
     llm: LlmExtract | None = None,
     item_ids: set[int] | None = None,
     scope: str = "все товары",
+    key: str = "all",
 ) -> CrawlReport | None:
     """Обойти включённые источники неархивных товаров. None — обход уже идёт.
 
@@ -138,7 +140,7 @@ def crawl_all(
     if not _lock.acquire(blocking=False):
         return None
     global progress
-    progress = Progress(scope=scope)
+    progress = Progress(scope=scope, key=key)
     own = client is None
     client = client or httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
     report = CrawlReport()
