@@ -276,6 +276,15 @@
       {% endfor %}
       </tbody>
     </table>
+    <script>
+      // Источник добавлен без проверки (?enter=<id>) — сразу открыть окно ручного ввода цены
+      (() => {
+        const url = new URL(location.href), id = url.searchParams.get("enter");
+        const popover = id && document.getElementById("manual-" + id);
+        if (popover) popover.showPopover();
+        if (id) { url.searchParams.delete("enter"); history.replaceState(null, "", url); }
+      })();
+    </script>
     {% else %}
       <div class="empty">Пока нет источников — добавьте ссылку на товар в магазине.</div>
     {% endif %}
@@ -289,11 +298,21 @@
           <button class="btn">{{ icon("sparkles") }}Попробовать через Claude</button>
         </form>
       {% endif %}
+      {% if offer_manual %}
+        {# Магазин не даёт проверить страницу — ссылку всё равно можно сохранить, цену вводить вручную #}
+        <form method="post" action="/items/{{ item.id }}/sources" class="row">
+          <input type="hidden" name="url" value="{{ url }}">
+          <input type="hidden" name="manual" value="true">
+          <input type="hidden" name="reason" value="{{ error }}">
+          <span class="sub" style="flex:1;min-width:220px">Можно сохранить ссылку без проверки. Цену для неё придётся вводить вручную, пока обход не сможет её прочитать.</span>
+          <button class="btn">{{ icon("plus") }}Добавить без проверки</button>
+        </form>
+      {% endif %}
       <form method="post" action="/items/{{ item.id }}/sources" class="row">
         <input name="url" type="url" value="{{ url }}" placeholder="https://… ссылка на товар в магазине" required style="flex:1;min-width:220px">
         <button class="btn primary">{{ icon("plus") }}Проверить и добавить</button>
       </form>
-      <div class="sub">Ссылка сразу проверяется и сохраняется, только если цена нашлась.</div>
+      <div class="sub">Ссылка сразу проверяется. Если магазин не даёт проверить страницу, её можно добавить без проверки и вводить цену вручную.</div>
     </div>
   </section>
 

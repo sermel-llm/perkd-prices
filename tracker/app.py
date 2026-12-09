@@ -377,11 +377,13 @@ def render_item(
     offer_llm: bool = False,
     manual_error: tuple[int, str] | None = None,
     image_error: str | None = None,
+    offer_manual: bool = False,
 ):
     """Страница товара; при ошибке — с её текстом (и введённой ссылкой для источника)."""
     context = {"item": item, "error": error, "url": url, "settings_error": settings_error}
     context["manual_error"] = manual_error
     context["image_error"] = image_error
+    context["offer_manual"] = offer_manual
     return templates.TemplateResponse(
         request,
         "item.html",
@@ -464,11 +466,15 @@ def add_source(
     item_id: int,
     url: Annotated[str, Form(min_length=1)],
     use_llm: Annotated[bool, Form()] = False,
+    manual: Annotated[bool, Form()] = False,
+    reason: Annotated[str, Form(max_length=300)] = "",
 ):
     """Пробное сканирование: источник сохраняется, только если цена нашлась.
 
     Парсер не нашёл цену на открывшейся странице → предлагаем Claude (use_llm=true):
     такой источник и дальше проверяется через Claude.
+    Проверка не прошла (капча, блокировка) → можно добавить без проверки (manual=true):
+    источник сохраняется с ошибкой, цену вводят вручную; обход продолжает пробовать.
     """
     item = get_item(session, item_id)
     url = clean_url(url)
@@ -476,6 +482,19 @@ def add_source(
         return render_item(request, item, "ссылка должна начинаться с http:// или https://", url)
     if session.scalar(select(Source).where(Source.url == url)):
         return render_item(request, item, "эта ссылка уже добавлена", url)
+
+    if manual:
+        source = Source(
+            item=item,
+            url=url,
+            domain=domain_of(url),
+            fail_streak=1,
+            last_error=reason.strip() or "добавлена без проверки",
+        )
+        session.add(source)
+        session.commit()
+        # сразу открыть окно ручного ввода цены для нового источника
+        return RedirectResponse(f"/items/{item_id}?enter={source.id}#source-{source.id}", 303)
 
     if use_llm:
         extractor = Extractor(session)
@@ -487,7 +506,7 @@ def add_source(
         result = check_source(url)
     if not result.ok:
         offer = result.llm_could_help and Extractor(session).available
-        return render_item(request, item, result.error, url, offer_llm=offer)
+        return render_item(request, item, result.error, url, offer_llm=offer, offer_manual=True)
 
     price = result.price
     source = Source(
