@@ -21,3 +21,12 @@
 {% if item.image %}<img class="thumb {{ cls }}" src="/items/{{ item.id }}/image?v={{ item.image.updated_at.timestamp() | int }}" alt="" loading="lazy">
 {% else %}<span class="thumb empty {{ cls }}">{{ icon("image") }}</span>{% endif %}
 {%- endmacro %}
+
+
+{# Миниатюра с картинкой: при наведении — затемнение и лупа, по клику — окно с крупным фото.
+   actions — id <template> с кнопками для окна (карточка товара) #}
+{% macro zoom(item, cls="", actions="") -%}
+<button type="button" class="thumb-zoom" data-zoom="/items/{{ item.id }}/image?v={{ item.image.updated_at.timestamp() | int }}"
+        data-zoom-title="{{ item.name }}" {% if actions %}data-zoom-actions="{{ actions }}"{% endif %}
+        title="Увеличить фото" aria-label="Увеличить фото: {{ item.name }}">{{ thumb(item, cls) }}<span class="zoom-overlay">{{ icon("zoom-in") }}</span></button>
+{%- endmacro %}

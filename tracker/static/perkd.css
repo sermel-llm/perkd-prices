@@ -315,27 +315,35 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .4s ease; }
 .title-row { display: flex; align-items: center; gap: 6px; }
 
-/* Картинка товара: миниатюра в списке, крупнее в карточке, hover-card при наведении */
+/* Картинка товара: миниатюра в списке, крупнее в карточке, лупа при наведении */
 .thumb { display: block; width: 40px; height: 40px; flex: none; border-radius: 6px; border: 1px solid var(--border);
   background: #fff; object-fit: contain; }
 .thumb.empty { display: grid; place-items: center; padding: 0; line-height: 0; background: var(--subtle); color: var(--faint); }
 .thumb.empty .icon { display: block; width: 16px; height: 16px; vertical-align: 0; }
 .thumb.lg { width: 56px; height: 56px; border-radius: 8px; }
 .thumb.lg.empty .icon { width: 22px; height: 22px; }
-.thumb.xl { width: 180px; height: 180px; border: 0; border-radius: 6px; }
 .item-cell { display: flex; align-items: center; gap: 12px; }
-.hover-card { position: relative; display: block; }
-/* position: fixed + привязка к миниатюре: карточка не обрезается рамкой таблицы.
-   Где браузер не умеет anchor positioning — увеличения нет, остаётся миниатюра */
-/* Слева от миниатюры — в пустом поле страницы, не закрывая название и цены строки.
-   Если слева мало места — над или под миниатюрой (поверх соседних строк, но не своей) */
-.hover-card-content { display: none; position: fixed; z-index: 20; margin: 8px;
-  position-area: left span-all; align-self: anchor-center; position-try-fallbacks: top span-right, bottom span-right;
-  padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .18); opacity: 0; visibility: hidden; transition: opacity .15s ease .2s, visibility 0s .35s; }
-.hover-card:hover .hover-card-content { opacity: 1; visibility: visible; transition-delay: .3s, 0s; }
-@supports (position-anchor: --a) { .hover-card-content { display: block; } }
-@media (hover: none) { .hover-card-content { display: none !important; } }
+/* Миниатюра с фото: при наведении — затемнение и лупа (zoom-in) */
+.thumb-zoom { position: relative; display: block; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 8px; flex: none; }
+.zoom-overlay { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 6px;
+  background: rgb(0 0 0 / .5); color: #fff; opacity: 0; transition: opacity .15s; }
+.thumb.lg + .zoom-overlay { border-radius: 8px; }
+.zoom-overlay .icon { width: 18px; height: 18px; }
+.thumb.lg + .zoom-overlay .icon { width: 24px; height: 24px; }
+.thumb-zoom:hover .zoom-overlay, .thumb-zoom:focus-visible .zoom-overlay { opacity: 1; }
+.page-head:has(.thumb-zoom) { align-items: center; }
+/* Окно (как shadcn Dialog): по центру, фон затемнён и размыт */
+.dialog { padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--fg);
+  box-shadow: 0 16px 48px rgb(0 0 0 / .3); max-width: min(560px, calc(100% - 32px)); width: 100%; }
+.dialog::backdrop { background: rgb(0 0 0 / .5); backdrop-filter: blur(4px); }
+.dialog[open] { animation: dialog-in .15s ease-out; }
+@keyframes dialog-in { from { opacity: 0; scale: .96; } }
+.dialog-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 0 20px; }
+.dialog-head strong { flex: 1; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.image-dialog img { display: block; width: calc(100% - 40px); aspect-ratio: 1; margin: 14px 20px 20px; object-fit: contain;
+  border-radius: var(--radius); background: #fff; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 20px; margin-top: -4px; }
+.dialog-actions form { display: block; }
 .thumb-btn { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; align-self: center; }
 .thumb-btn:hover .thumb { border-color: var(--faint); }
 .page-head:has(.thumb-btn) { align-items: center; }

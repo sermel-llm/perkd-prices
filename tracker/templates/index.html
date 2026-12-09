@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import rename, thumb with context %}
+{% from "_macros.html" import rename, thumb, zoom with context %}
 {% block content %}
 <div class="page-head grid4">
   <div>
@@ -82,9 +82,9 @@
             {% set errors = item.sources | selectattr("last_error") | list | length %}
             <tr>
               <td><div class="item-cell">
-                {# Миниатюра; при наведении — крупная картинка (hover-card) #}
-                <a class="hover-card" href="/items/{{ item.id }}" tabindex="-1" aria-hidden="true" style="anchor-name: --thumb-{{ item.id }}">{{ thumb(item) }}
-                  {% if item.image %}<span class="hover-card-content" style="position-anchor: --thumb-{{ item.id }}">{{ thumb(item, "xl") }}</span>{% endif %}</a>
+                {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
+                {% if item.image %}{{ zoom(item) }}
+                {% else %}<a href="/items/{{ item.id }}" tabindex="-1" aria-hidden="true">{{ thumb(item) }}</a>{% endif %}
                 <div><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
                 <div class="sub">{{ item.sources | length }} источников</div></div></div></td>
               <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import rename, thumb with context %}
+{% from "_macros.html" import rename, thumb, zoom with context %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
 {% set best = best_price(item) %}
@@ -7,9 +7,8 @@
 {% set low = all_time_low(item) %}
 {% set prev = previous_price(item) %}
 <div class="page-head">
-  {# Картинка товара: клик открывает окно «Загрузить файл / Взять из магазина / Удалить» #}
-  <button type="button" class="thumb-btn" popovertarget="image-menu" style="anchor-name: --image-menu"
-          title="Картинка товара" aria-label="Картинка товара">{{ thumb(item, "lg") }}</button>
+  {# Картинка товара. С фото: клик — окно с крупным фото и кнопками «Загрузить / Взять из магазина /
+     Удалить». Без фото: клик по заглушке — те же кнопки во всплывающем меню #}
   <script>
     // Ожидание загрузки картинки: текст кнопки меняется, кнопка неактивна (вращается только «Обновить»)
     function busyButton(el, text) {
@@ -18,6 +17,27 @@
       if (el.tagName === "BUTTON") el.disabled = true;
     }
   </script>
+  {% if item.image %}
+  {{ zoom(item, "lg", "image-actions") }}
+  <template id="image-actions">
+    <form method="post" action="/items/{{ item.id }}/image" enctype="multipart/form-data">
+      <label class="btn sm">{{ icon("upload") }}<span class="btn-text">Загрузить файл</span>
+        <input type="file" name="file" accept="image/*" hidden onchange="busyButton(this.closest('label'), 'Загружаю…'); this.form.submit()"></label>
+    </form>
+    {% if item.sources %}
+    <form method="post" action="/items/{{ item.id }}/image/fetch">
+      <button class="btn sm" onclick="setTimeout(() => busyButton(this, 'Загружаю из магазина…'))">{{ icon("download") }}<span class="btn-text">Взять из магазина</span></button>
+    </form>
+    {% endif %}
+    {% if item.image %}
+    <form method="post" action="/items/{{ item.id }}/image/delete">
+      <button class="btn sm ghost danger">{{ icon("trash-2") }}Удалить</button>
+    </form>
+    {% endif %}
+  </template>
+  {% else %}
+  <button type="button" class="thumb-btn" popovertarget="image-menu" style="anchor-name: --image-menu"
+          title="Добавить картинку" aria-label="Добавить картинку">{{ thumb(item, "lg") }}</button>
   <div popover id="image-menu" class="popover image-popover" style="position-anchor: --image-menu">
     <div class="popover-head"><strong>Картинка товара</strong>
       <div class="sub">Уменьшается до 512 px. Файл — до 5 МБ.</div></div>
@@ -36,6 +56,7 @@
     </form>
     {% endif %}
   </div>
+  {% endif %}
   <div>
     <div class="crumbs"><a href="/">price-tracker</a> / {{ item.category.name }}</div>
     <div class="title-row"><h1>{{ item.name }}</h1>
