@@ -591,3 +591,21 @@ def test_only_running_scope_button_spins(client, monkeypatch):
     page = client.get("/").text
     assert 'class="btn ghost sm spinning" data-crawl-btn="category:1"' in page
     assert 'class="btn primary" data-crawl-btn="all" disabled' in page
+
+
+@respx.mock
+def test_add_source_without_check_when_shop_blocks(client):
+    url = "https://www.onlinetrade.ru/catalogue/ps5-1.html"
+    respx.get(url).respond(403)
+    page = client.post("/items/1/sources", data={"url": url}).text
+    assert "Добавить без проверки" in page
+
+    response = client.post(
+        "/items/1/sources",
+        data={"url": url, "manual": "true", "reason": "HTTP 403: сайт блокирует запросы"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303 and "?enter=" in response.headers["location"]
+    page = client.get("/items/1").text
+    assert "onlinetrade.ru" in page and "HTTP 403: сайт блокирует запросы" in page
+    assert "Добавить вручную" in page
