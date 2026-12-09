@@ -331,7 +331,6 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .zoom-overlay .icon { width: 18px; height: 18px; }
 .thumb.lg + .zoom-overlay .icon { width: 24px; height: 24px; }
 .thumb-zoom:hover .zoom-overlay, .thumb-zoom:focus-visible .zoom-overlay { opacity: 1; }
-.page-head:has(.thumb-zoom) { align-items: center; }
 /* Окно (как shadcn Dialog): по центру, фон затемнён и размыт */
 .dialog { padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--fg);
   box-shadow: 0 16px 48px rgb(0 0 0 / .3); max-width: min(560px, calc(100% - 32px)); width: 100%; }
@@ -346,7 +345,6 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .dialog-actions form { display: block; }
 .thumb-btn { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; align-self: center; }
 .thumb-btn:hover .thumb { border-color: var(--faint); }
-.page-head:has(.thumb-btn) { align-items: center; }
 .image-popover { display: grid; gap: 10px; }
 .image-popover:not(:popover-open) { display: none; }
 .image-popover form { display: block; }
@@ -374,3 +372,9 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .crawl-progress:is([data-state="ok"], [data-state="warn"]) .crawl-result { display: block; font-size: 13px; font-weight: 500; }
 .crawl-progress[data-state="ok"] .crawl-result { color: var(--accent); }
 .crawl-progress[data-state="warn"] .crawl-result { color: var(--warn); }
+/* Карточка с фото — первая в ряду метрик; фото по центру, той же высоты, что соседние карточки */
+.photo-card { display: grid; place-items: center; padding: 8px; }
+.photo-card .thumb-zoom, .photo-card .thumb-btn { width: 100%; height: 100%; }
+.thumb.card { width: 100%; height: 100%; min-height: 92px; border: 0; border-radius: 6px; }
+.thumb.card.empty .icon { width: 28px; height: 28px; }
+.thumb.card + .zoom-overlay .icon { width: 28px; height: 28px; }
