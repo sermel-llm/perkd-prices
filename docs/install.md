@@ -76,7 +76,7 @@ Caddy получит сертификат, как только откроетс�
 
 ```bash
 cd ~ && git clone https://github.com/sermel-llm/price-tracker.git && cd price-tracker
-git checkout v1.2.2            # последняя версия — в CHANGELOG.md
+git checkout vX.Y.Z            # последняя версия — в CHANGELOG.md
 cp .env.example .env
 docker compose build
 ```
