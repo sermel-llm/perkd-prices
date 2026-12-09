@@ -56,6 +56,23 @@
   </dialog>
   <footer class="foot"><span>price-tracker {{ app_version }}</span><span>·</span><span>AGPL-3.0</span></footer>
   <script>
+  // Поля цены (data-thousands): пробелы между разрядами прямо при вводе — 99999 → 99 999.
+  // Курсор остаётся после той же цифры; копейки — после запятой (не больше двух).
+  // Поле порога в режиме «%» не трогаем.
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (!el.matches("[data-thousands]")) return;
+    const kind = el.form && el.form.elements.threshold_type;
+    if (kind && kind.value === "percent") return;
+    const typed = el.value.slice(0, el.selectionStart).replace(/[^\d,.]/g, "").length;
+    const [int, ...rest] = el.value.replace(/[^\d,.]/g, "").split(/[,.]/);
+    let out = int.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    if (rest.length) out += "," + rest.join("").slice(0, 2);
+    el.value = out;
+    let caret = 0;
+    for (let n = 0; caret < out.length && n < typed; caret++) if (/[\d,]/.test(out[caret])) n++;
+    el.setSelectionRange(caret, caret);
+  });
   (() => {
     const dialog = document.getElementById("image-dialog");
     document.addEventListener("click", (e) => {
