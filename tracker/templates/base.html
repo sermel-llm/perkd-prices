@@ -46,7 +46,35 @@
     </div>
     {% block content %}{% endblock %}
   </main>
+  {# Окно с крупным фото товара (как shadcn Dialog): фон затемнён и размыт;
+     закрывается крестиком, кликом вне окна или Esc #}
+  <dialog class="dialog image-dialog" id="image-dialog" aria-labelledby="image-dialog-title">
+    <div class="dialog-head"><strong id="image-dialog-title"></strong>
+      <button type="button" class="btn ghost sm icon-only" data-close title="Закрыть" aria-label="Закрыть">{{ icon("x") }}</button></div>
+    <img alt="">
+    <div class="dialog-actions"></div>
+  </dialog>
   <footer class="foot"><span>price-tracker {{ app_version }}</span><span>·</span><span>AGPL-3.0</span></footer>
+  <script>
+  (() => {
+    const dialog = document.getElementById("image-dialog");
+    document.addEventListener("click", (e) => {
+      const trigger = e.target.closest("[data-zoom]");
+      if (!trigger) return;
+      dialog.querySelector("img").src = trigger.dataset.zoom;
+      dialog.querySelector("#image-dialog-title").textContent = trigger.dataset.zoomTitle;
+      const actions = dialog.querySelector(".dialog-actions");
+      const tpl = trigger.dataset.zoomActions && document.getElementById(trigger.dataset.zoomActions);
+      actions.replaceChildren(...(tpl ? [tpl.content.cloneNode(true)] : []));
+      actions.hidden = !tpl;
+      dialog.showModal();
+    });
+    // Клик по затемнённому фону (сам <dialog> за пределами содержимого) или по крестику — закрыть
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog || e.target.closest("[data-close]")) dialog.close();
+    });
+  })();
+  </script>
   <script>
   // Обновление цен. Кнопки запускают обход без перехода по странице (прокрутка остаётся на месте);
   // крутится стрелка только у нажатой кнопки, остальные неактивны; внизу экрана — полоса «N из M»;
