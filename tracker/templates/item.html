@@ -237,7 +237,7 @@
                   <div class="popover-head"><strong>Цена вручную</strong>
                     <div class="sub">Обход {{ source.domain }} не проходит. Цена действует до конца дня.</div></div>
                   {# Поле в фокусе сразу при открытии окна — можно печатать новую цену #}
-                  <span class="input-unit"><input name="price" inputmode="decimal" autofocus onfocus="this.select()"
+                  <span class="input-unit"><input name="price" inputmode="decimal" data-thousands autofocus onfocus="this.select()"
                     placeholder="Например, 25 990" required aria-label="Цена, ₽"
                     value="{{ (manual.effective_price // 100) | thousands if manual else '' }}"><span class="unit">₽</span></span>
                   {# Последняя цена источника в базе: кнопка «копировать» переносит её в поле #}
@@ -347,7 +347,7 @@
         <label class="field value-field">
           <span class="value-label">{{ "Снижение от текущей цены" if kind == "percent" else "Цена не выше" }}</span>
           <span class="input-unit">
-            <input name="threshold_value" inputmode="decimal"
+            <input name="threshold_value" inputmode="decimal" data-thousands
                    placeholder="{{ 'например, 10' if kind == 'percent' else 'например, 25 000' }}"
                    value="{% if item.threshold_type == 'rub' %}{{ (item.threshold_value // 100) | thousands }}{% elif item.threshold_type == 'percent' %}{{ item.threshold_value | percent }}{% endif %}">
             <span class="unit">{{ "%" if kind == "percent" else "₽" }}</span>
